@@ -63,7 +63,23 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASS: ${{ secrets.KEY_PASSWORD }}
         run: |
-          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          for v in KS_B64 KS_PASS KEY_ALIAS KEY_PASS; do
+            if [ -z "${!v}" ]; then
+              echo "::error::Secret manquant ou vide ($v). Verifiez le nom exact dans Settings > Secrets and variables > Actions."
+              exit 1
+            fi
+          done
+          # Retire les retours a la ligne/espaces colles par erreur dans les secrets
+          export KS_PASS="$(printf %s "$KS_PASS" | tr -d '\r\n')"
+          export KEY_PASS="$(printf %s "$KEY_PASS" | tr -d '\r\n')"
+          export KEY_ALIAS="$(printf %s "$KEY_ALIAS" | tr -d '\r\n ')"
+          printf %s "$KS_B64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/release.jks" \
+            || { echo "::error::KEYSTORE_BASE64 n'est pas du base64 valide"; exit 1; }
+          if ! keytool -list -keystore "$RUNNER_TEMP/release.jks" -storepass:env KS_PASS -alias "$KEY_ALIAS" >/dev/null 2>"$RUNNER_TEMP/kt.err"; then
+            echo "::error::Keystore illisible : KEYSTORE_PASSWORD incorrect, KEY_ALIAS inexistant, ou KEYSTORE_BASE64 corrompu/incomplet"
+            cat "$RUNNER_TEMP/kt.err"
+            exit 1
+          fi
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           SRC=android/app/build/outputs/apk/release/app-release-unsigned.apk
           "$BT/zipalign" -p 4 "$SRC" "$RUNNER_TEMP/aligned.apk"
