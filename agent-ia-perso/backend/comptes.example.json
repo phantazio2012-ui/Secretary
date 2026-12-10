@@ -1,0 +1,11 @@
+[
+  { "nom": "principal", "type": "gmail" },
+  { "nom": "travail", "type": "gmail" },
+  {
+    "nom": "outlook",
+    "type": "imap",
+    "hote": "outlook.office365.com",
+    "utilisateur": "vous@outlook.com",
+    "mot_de_passe_env": "IMAP_PWD_OUTLOOK"
+  }
+]
