@@ -92,3 +92,9 @@ Gardez `secretary-ia.jks` en lieu sûr (hors du dépôt) : si vous le perdez, pl
 - **Icônes Android** : générées automatiquement par le workflow (`outils/generer_icones.py`) : icône du lanceur, icône adaptative et écran de démarrage anthracite. Rien à faire à la main.
 - **Code QR** : `outils/generer_qr.py PROPRIETAIRE/DEPOT` produit une carte anthracite et cuivre « Secretary IA » avec le logo au centre. Le workflow la génère pour vous à chaque version : elle est jointe à la Release (`qr-telechargement.png`) et embarquée dans l'app (bouton 📲 en haut : on y montre le QR pour équiper un autre téléphone).
 - Le QR pointe vers `releases/latest/download/secretary-ia.apk` : il ne change jamais, même après des mises à jour.
+
+## 8. Version simplifiée de la signature (un seul secret)
+- La clé de signature est dans le dépôt : `signature/secretary-ia.jks.b64` (chiffrée par son mot de passe).
+- Seul secret à créer : **`KEYSTORE_PASSWORD`** (Settings > Secrets and variables > Actions > Secrets > New repository secret). L'alias (`secretaryia`) et le mot de passe de la clé en découlent automatiquement.
+- La clé API web Firebase est écrite dans `app/www/index.html` (elle est publique par conception). Renseignez aussi `dbUrl` à cet endroit, ou créez le secret `FIREBASE_DB_URL`.
+- Ne publiez jamais le mot de passe dans le dépôt : sans lui, le fichier de clé est inutilisable pour un tiers.
