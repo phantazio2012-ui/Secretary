@@ -1,160 +1,106 @@
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
+name: Secretary IA - build, signature et publication
 
-    function signedIn() { return request.auth != null; }
-    function isAdmin() {
-      return signedIn() &&
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid));
-    }
-    function myDoc() {
-      return get(/databases/$(database)/documents/members/$(request.auth.uid)).data;
-    }
-    function hasPerm(p) {
-      return signedIn()
-        && exists(/databases/$(database)/documents/members/$(request.auth.uid))
-        && myDoc().get('roleId', null) != null
-        && (p in get(/databases/$(database)/documents/roles/$(myDoc().roleId)).data.perms);
-    }
-    function staff(p) { return isAdmin() || hasPerm(p); }
-    // Membre bloqué par l'administration : ne peut plus commenter, aimer ni écrire
-    function notBlocked() {
-      return signedIn() && !(exists(/databases/$(database)/documents/members/$(request.auth.uid))
-        && myDoc().get('blocked', false) == true);
-    }
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", "outils/**", "branding/**", ".github/workflows/build-apk.yml"]
+  workflow_dispatch:
 
-    // Fiche complète d'un membre : lui-même, ou l'équipe ayant le droit "members"
-    match /members/{uid} {
-      allow read: if signedIn() && (request.auth.uid == uid || staff('members') || staff('membersdb'));
-      allow create: if isAdmin() || (signedIn() && request.auth.uid == uid
-        && !('roleId' in request.resource.data));
-      allow update: if signedIn() && (
-        isAdmin() ||
-        (staff('membersedit') &&
-         request.resource.data.diff(resource.data).affectedKeys().hasOnly(
-           ['name','phone','email','city','birth','gender','marital','kids',
-            'job','area','baptized','dept','blocked'])) ||
-        (request.auth.uid == uid &&
-         request.resource.data.diff(resource.data).affectedKeys().hasOnly(
-           ['name','phone','email','city','birth','gender','marital','kids',
-            'job','area','baptized','dept','seen','visits','lastSeen','streak','best'])));
-      allow delete: if isAdmin();
-    }
+permissions:
+  contents: write
 
-    // Annuaire (nom seulement) : sert à choisir le destinataire d'un message
-    match /directory/{uid} {
-      // noms seulement (id, name) : permet à chaque membre d'écrire à un autre membre
-      allow read: if signedIn();
-      allow create, update: if isAdmin() || (signedIn() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['id','name']));
-      allow delete: if isAdmin();
-    }
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
 
-    // Annuaire de l'équipe (pasteur, secrétaire…) : lisible par tout membre connecté
-    match /staff/{id} {
-      allow read: if signedIn();
-      allow write: if isAdmin();
-    }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
 
-    match /roles/{id} {
-      allow read: if signedIn();
-      allow write: if isAdmin();
-    }
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
 
-    // Comptes administrateurs : un compte devient administrateur en saisissant
-    // le code d'administration (à changer ci-dessous) ; retrait possible depuis la console.
-    match /admins/{uid} {
-      allow read: if signedIn() && request.auth.uid == uid;
-      allow create: if signedIn() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['ok', 'code'])
-        && request.resource.data.ok == true
-        && request.resource.data.code == 'ECEL-4827-LIBERE';
-      allow update, delete: if false;
-    }
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
 
-    match /news/{id} {
-      allow read: if true;
-      allow write: if staff('redaction');
-      match /comments/{cid} {
-        allow read: if true;
-        allow create: if notBlocked() && request.resource.data.mid == request.auth.uid;
-        allow update: if signedIn() && resource.data.mid == request.auth.uid
-          && request.resource.data.mid == request.auth.uid;
-        allow delete: if signedIn() &&
-          (resource.data.mid == request.auth.uid || staff('redaction') || staff('members'));
-      }
-      match /likes/{uid} {
-        allow read: if true;
-        allow create: if notBlocked() && request.auth.uid == uid
-          && request.resource.data.mid == request.auth.uid;
-        allow delete: if signedIn() && (request.auth.uid == uid || staff('redaction'));
-      }
-    }
-    match /teachings/{id} {
-      allow read: if true;
-      allow write: if staff('teach');
-      match /comments/{cid} {
-        allow read: if true;
-        allow create: if notBlocked() && request.resource.data.mid == request.auth.uid;
-        allow update: if signedIn() && resource.data.mid == request.auth.uid
-          && request.resource.data.mid == request.auth.uid;
-        allow delete: if signedIn() &&
-          (resource.data.mid == request.auth.uid || staff('teach') || staff('members'));
-      }
-      match /likes/{uid} {
-        allow read: if true;
-        allow create: if notBlocked() && request.auth.uid == uid
-          && request.resource.data.mid == request.auth.uid;
-        allow delete: if signedIn() && (request.auth.uid == uid || staff('teach'));
-      }
-    }
-    // J'aime et commentaires des prières du jour (matin « m… » / soir « e… »)
-    match /prayerDays/{pid}/comments/{cid} {
-      allow read: if true;
-      allow create: if notBlocked() && request.resource.data.mid == request.auth.uid;
-      allow update: if signedIn() && resource.data.mid == request.auth.uid
-        && request.resource.data.mid == request.auth.uid;
-      allow delete: if signedIn() &&
-        (resource.data.mid == request.auth.uid || staff('prayers') || staff('members'));
-    }
-    match /prayerDays/{pid}/likes/{uid} {
-      allow read: if true;
-      allow create: if notBlocked() && request.auth.uid == uid
-        && request.resource.data.mid == request.auth.uid;
-      allow delete: if signedIn() && (request.auth.uid == uid || staff('prayers'));
-    }
-    // Signalements de commentaires : tout membre peut signaler, l'équipe « membres » les traite
-    match /reports/{id} {
-      allow create: if notBlocked() && request.resource.data.by == request.auth.uid;
-      allow read, update, delete: if staff('members');
-    }
-    match /prayers/{id}       { allow read: if true; allow write: if staff('prayers'); }
-    match /schedule/{id}      { allow read: if true; allow write: if staff('schedule'); }
-    // Dîmes et cotisations : réservé au titulaire du rôle ayant le droit « finance » (même l'administrateur général n'y accède pas)
-    // Pointage des présences (cultes, prières, veillées) : administrateur ou rôle « pointage »
-    match /attendance/{id}    { allow read, write: if staff('pointage'); }
-    match /finance/{id}       { allow read, write: if hasPerm('finance'); }
-    match /dayVerses/{id}     { allow read: if true; allow write: if staff('verset'); }
-    match /verseRotation/{id} { allow read: if true; allow write: if staff('verset'); }
-    match /verseImages/{id}   { allow read: if true; allow write: if staff('verset'); }
-    match /settings/{id}      { allow read: if true; allow write: if isAdmin(); }
+      - name: Injecter la config (secrets, depot, numero de version)
+        run: |
+          sed -i "s|VOTRE_API_KEY_FIREBASE|${{ secrets.FIREBASE_API_KEY }}|" www/index.html
+          sed -i "s|https://VOTRE-PROJET-default-rtdb.firebaseio.com|${{ secrets.FIREBASE_DB_URL }}|" www/index.html
+          sed -i "s|__GITHUB_REPO__|${{ github.repository }}|" www/index.html
+          sed -i "s|__APP_VERSION__|${{ github.run_number }}|" www/index.html
 
-    // Messages : à tous, ou à un seul membre (lisible par lui, l'expéditeur et l'admin)
-    match /messages/{id} {
-      allow read: if signedIn() && (
-        resource.data.to == 'all' ||
-        resource.data.to == request.auth.uid ||
-        resource.data.fromId == request.auth.uid ||
-        isAdmin());
-      // Tout membre peut écrire à un membre de l'équipe ou à un autre membre inscrit ;
-      // l'équipe autorisée peut aussi écrire à tous
-      allow create: if notBlocked() && request.resource.data.fromId == request.auth.uid
-        && request.resource.data.text.size() <= 3000
-        && (staff('messages') ||
-            exists(/databases/$(database)/documents/staff/$(request.resource.data.to)) ||
-            exists(/databases/$(database)/documents/members/$(request.resource.data.to)));
-      allow delete: if signedIn() && (resource.data.fromId == request.auth.uid || isAdmin());
-      allow update: if false;
-    }
-  }
-}
+      - run: npm install
+      - run: npx cap add android
+
+      - name: Logo, icones Android et code QR
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libcairo2
+          pip install cairosvg pillow "qrcode[pil]"
+          cp ../branding/logo.svg www/logo.svg
+          python ../outils/generer_icones.py
+          python ../outils/generer_qr.py "${{ github.repository }}" www/qr-telechargement.png
+
+      - name: Permissions Android + numero de version (versionCode croissant)
+        run: |
+          sed -i 's|<application|<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>\n    <uses-permission android:name="android.permission.READ_CONTACTS"/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>\n    <application|' android/app/src/main/AndroidManifest.xml
+          sed -i 's|versionCode 1|versionCode ${{ github.run_number }}|; s|versionName "1.0"|versionName "1.${{ github.run_number }}"|' android/app/build.gradle
+
+      - run: npx cap sync android
+
+      - name: Compiler (release, non signe)
+        working-directory: app/android
+        run: ./gradlew assembleRelease
+
+      - name: Signer avec la cle fixe (indispensable pour les mises a jour)
+        env:
+          KS_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          for v in KS_B64 KS_PASS KEY_ALIAS KEY_PASS; do
+            if [ -z "${!v}" ]; then
+              echo "::error::Secret manquant ou vide ($v). Verifiez le nom exact dans Settings > Secrets and variables > Actions."
+              exit 1
+            fi
+          done
+          # Retire les retours a la ligne/espaces colles par erreur dans les secrets
+          export KS_PASS="$(printf %s "$KS_PASS" | tr -d '\r\n')"
+          export KEY_PASS="$(printf %s "$KEY_PASS" | tr -d '\r\n')"
+          export KEY_ALIAS="$(printf %s "$KEY_ALIAS" | tr -d '\r\n ')"
+          printf %s "$KS_B64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/release.jks" \
+            || { echo "::error::KEYSTORE_BASE64 n'est pas du base64 valide"; exit 1; }
+          if ! keytool -list -keystore "$RUNNER_TEMP/release.jks" -storepass:env KS_PASS -alias "$KEY_ALIAS" >/dev/null 2>"$RUNNER_TEMP/kt.err"; then
+            echo "::error::Keystore illisible : KEYSTORE_PASSWORD incorrect, KEY_ALIAS inexistant, ou KEYSTORE_BASE64 corrompu/incomplet"
+            cat "$RUNNER_TEMP/kt.err"
+            exit 1
+          fi
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          SRC=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          "$BT/zipalign" -p 4 "$SRC" "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-pass env:KS_PASS \
+            --ks-key-alias "$KEY_ALIAS" --key-pass env:KEY_PASS \
+            --out "$GITHUB_WORKSPACE/secretary-ia.apk" "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" verify "$GITHUB_WORKSPACE/secretary-ia.apk"
+          rm -f "$RUNNER_TEMP/release.jks"
+
+      - name: Publier la version
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.run_number }}
+          name: Secretary IA - version ${{ github.run_number }}
+          body: |
+            Scannez le code QR (qr-telechargement.png) ou telechargez secretary-ia.apk, puis ouvrez le fichier pour installer.
+            Les versions suivantes se mettent a jour par-dessus celle-ci sans perdre vos donnees.
+          files: |
+            secretary-ia.apk
+            app/www/qr-telechargement.png
