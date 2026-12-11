@@ -67,12 +67,21 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASS: ${{ secrets.KEY_PASSWORD }}
         run: |
-          for v in KS_B64 KS_PASS KEY_ALIAS KEY_PASS; do
-            if [ -z "${!v}" ]; then
-              echo "::error::Secret manquant ou vide ($v). Verifiez le nom exact dans Settings > Secrets and variables > Actions."
-              exit 1
+          echo "Depot analyse par le workflow : ${{ github.repository }}"
+          manque=0
+          for pair in "KEYSTORE_BASE64:KS_B64" "KEYSTORE_PASSWORD:KS_PASS" "KEY_ALIAS:KEY_ALIAS" "KEY_PASSWORD:KEY_PASS"; do
+            nom="${pair%%:*}"; var="${pair##*:}"
+            if [ -z "${!var}" ]; then
+              echo "::error::Secret ABSENT ou vide : $nom"
+              manque=1
+            else
+              echo "Secret present : $nom ($(printf %s "${!var}" | wc -c) caracteres) -> OK"
             fi
           done
+          if [ "$manque" = 1 ]; then
+            echo "::error::Les secrets doivent etre crees dans CE depot (${{ github.repository }}) : Settings > Secrets and variables > Actions > onglet 'Secrets' > 'Repository secrets' (pas 'Variables', pas 'Dependabot', pas 'Codespaces')."
+            exit 1
+          fi
           # Retire les retours a la ligne/espaces colles par erreur dans les secrets
           export KS_PASS="$(printf %s "$KS_PASS" | tr -d '\r\n')"
           export KEY_PASS="$(printf %s "$KEY_PASS" | tr -d '\r\n')"
