@@ -1,7 +1,7 @@
 {
   "rules": {
     "agent_point": {
-      ".read": "auth != null && auth.uid === 'REMPLACEZ_PAR_VOTRE_UID_FIREBASE'",
+      ".read": "auth != null && auth.uid === '3md1vaJmO5SRB7EM2gGcIIVlT0B2'",
       ".write": false
     },
     "rappels": {
