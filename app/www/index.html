@@ -113,6 +113,23 @@
   <!-- RÉGLAGES -->
   <section id="tab-reglages" class="hidden">
     <div class="card neutre">
+      <div class="who">🔐 Compte d'accès à Secretary IA</div>
+      <div class="sub">C'est votre identité dans l'application (synchronisation des rappels et des e-mails analysés). Il est distinct des comptes de messagerie ci-dessous.</div>
+      <div id="accesEtat" class="sub" style="margin-top:6px"></div>
+      <div id="accesForm">
+        <input id="aEmail" type="email" placeholder="E-mail du compte d'accès" autocomplete="username">
+        <input id="aPwd" type="password" placeholder="Mot de passe" autocomplete="current-password">
+        <div class="actions"><button id="aBtn">Se connecter</button></div>
+        <p id="aErr" class="err"></p>
+      </div>
+      <div class="actions"><button id="aOut" class="hidden">Se déconnecter</button></div>
+    </div>
+    <div class="card neutre">
+      <div class="who">📨 Comptes de messagerie connectés</div>
+      <div class="sub">Les messageries que Secretary IA surveille pour vous.</div>
+      <div id="comptes"></div>
+    </div>
+    <div class="card neutre">
       <div class="who">Lecture de vos messageries</div>
       <div id="notifEtat" class="sub"></div>
       <div class="actions"><button id="notifBtn">Autoriser l'accès aux notifications</button></div>
@@ -563,6 +580,34 @@ async function majEtatReglages(){
     (store.get("gemini_key") ? "Clé enregistrée sur ce téléphone." + (attente ? ` ${attente} message(s) en attente d'analyse.` : "")
                              : "Aucune clé : les messages sont captés mais pas analysés.");
 }
+
+/* ---- Compte d'accès et comptes de messagerie connectés ---- */
+async function majComptes(){
+  const connecte = !!store.get("refresh");
+  $("#accesEtat").textContent = connecte ? "✅ Connecté : vos rappels sont sauvegardés et les e-mails analysés apparaissent." : "Non connecté (facultatif) : l'app fonctionne en local sur ce téléphone.";
+  $("#accesForm").classList.toggle("hidden", connecte);
+  $("#aOut").classList.toggle("hidden", !connecte);
+  let notif = false; try{ notif = !!(await P("SecretaryNotif")?.isEnabled())?.enabled; }catch(_){}
+  const nb = re => tous().filter(m=>re.test(m.canal||"")).length;
+  const ligne = (ico, nom, etat, ok) => `<div class="who" style="margin-top:10px">${ico} ${esc(nom)}</div><div class="sub">${ok?"✅":"⚠️"} ${etat}</div>`;
+  const viaNotif = (nom, re, apps) => {
+    const suivi = apps.some(a=>reglages.apps.includes(a));
+    return ligne("💬", nom, !notif ? "Autorisez l'accès aux notifications pour le connecter." : !suivi ? "Application non suivie : cochez-la plus bas." : `Connecté via les notifications (${nb(re)} message(s) reçus).`, notif && suivi);
+  };
+  const mail = (nom, re) => ligne("✉️", nom, `Géré par le backend (${nb(re)} message(s) analysés). Ajout d'un compte : <code>python agent_perso.py --ajouter-compte NOM</code>. Connexion directe dans l'app : prévue.`, nb(re) > 0);
+  $("#comptes").innerHTML =
+    viaNotif("WhatsApp", /whatsapp/i, ["WhatsApp","WhatsApp Business"]) +
+    viaNotif("Telegram", /telegram/i, ["Telegram"]) +
+    viaNotif("SMS", /sms/i, ["SMS"]) +
+    mail("Gmail", /gmail/i) + mail("Outlook / Hotmail", /outlook|hotmail|imap/i);
+}
+$("#aBtn").onclick = async ()=>{
+  $("#aErr").textContent = "";
+  try{ await signIn($("#aEmail").value.trim(), $("#aPwd").value); $("#aPwd").value=""; charger(); majComptes(); }
+  catch(e){ $("#aErr").textContent = e.message; }
+};
+$("#aOut").onclick = ()=>{ store.del("refresh"); store.del("uid"); idToken = null; charger(); majComptes(); };
+
 $("#notifBtn").onclick = async ()=>{ try{ await P("SecretaryNotif")?.openSettings(); }catch(_){} };
 $("#gkeyBtn").onclick = ()=>{
   const v = $("#gkey").value.trim();
@@ -595,7 +640,7 @@ function setTab(t){
   $("#filters").classList.toggle("hidden", t!=="msgs");
   $("#canaux").classList.toggle("hidden", t!=="msgs");
   if(t==="rappels") renderRappels();
-  if(t==="reglages"){ buildReglages(); majEtatReglages(); }
+  if(t==="reglages"){ buildReglages(); majEtatReglages(); majComptes(); }
 }
 document.querySelector(".tabs").addEventListener("click", e=>{ const t=e.target.dataset.tab; if(t) setTab(t); });
 /* ================= Mise à jour (GitHub Releases) ================= */
