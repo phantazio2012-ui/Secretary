@@ -41,6 +41,11 @@ public class SecretaryListenerService extends NotificationListenerService {
         APPS.put("com.Slack", "Slack");
         APPS.put("com.linkedin.android", "LinkedIn");
         APPS.put("com.snapchat.android", "Snapchat");
+        APPS.put("com.google.android.gm", "Gmail");
+        APPS.put("com.google.android.gm.lite", "Gmail");
+        APPS.put("com.microsoft.office.outlook", "Outlook");
+        APPS.put("com.yahoo.mobile.client.android.mail", "Yahoo Mail");
+        APPS.put("com.samsung.android.email.provider", "E-mail");
     }
 
     private final Map<String, String> derniers = new HashMap<>();

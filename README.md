@@ -138,3 +138,7 @@ Lecture seule (`gmail.readonly`). En mode Test, Google invalide la connexion tou
 - **Outlook / Hotmail** : portail Azure > Inscriptions d'applications > nouvelle inscription (comptes personnels autorisés) > *Authentification* > ajouter la plateforme « Applications mobiles et de bureau » avec l'URI de redirection `com.cyrille.secretaryia:/oauth2redirect` > *Autorisations d'API* : `Mail.Read`, `User.Read`. Copiez l'ID d'application (client).
 - **Identifiants intégrés** : GitHub > Settings > Secrets and variables > Actions > onglet **Variables** : créez `GOOGLE_CLIENT_ID` et `MS_CLIENT_ID`. Le build les intègre : plus rien à coller dans l'app.
 - Sinon, collez-les dans l'app : Comptes > Configuration avancée.
+
+## 13. Le plus simple : tout par les notifications
+
+Gmail, Outlook/Hotmail, Yahoo, WhatsApp, WhatsApp Business, Telegram et SMS sont lus via leurs notifications. Il suffit d'autoriser l'accès aux notifications une fois et de coller la clé Gemini : aucun identifiant Google/Microsoft, aucune reconnexion hebdomadaire, tous les comptes déjà configurés dans les applications Gmail/Outlook sont couverts. La connexion directe aux boîtes (sections 11 et 12) reste disponible en option avancée pour récupérer plus d'e-mails.

@@ -468,12 +468,13 @@ document.addEventListener("click", async e=>{
 
 /* ================= Messageries du téléphone (notifications) ================= */
 const GEMINI_MODEL = "gemini-2.5-flash";
-const APPS_DEFAUT = ["WhatsApp","WhatsApp Business","Telegram","SMS","Messenger","Signal"];
-const APPS_TOUTES = ["WhatsApp","WhatsApp Business","Telegram","SMS","Messenger","Signal","Instagram","Discord","Viber","Skype","WeChat","Teams","Slack","LinkedIn","Snapchat"];
+const APPS_DEFAUT = ["Gmail","Outlook","WhatsApp","WhatsApp Business","Telegram","SMS","Messenger","Signal"];
+const APPS_TOUTES = ["Gmail","Outlook","Yahoo Mail","E-mail","WhatsApp","WhatsApp Business","Telegram","SMS","Messenger","Signal","Instagram","Discord","Viber","Skype","WeChat","Teams","Slack","LinkedIn","Snapchat"];
 const CATEGORIES = ["Emploi","Réponse à demande","Particulier","Abonnement","Autre"];
 const BRUIT = /^(\d+\s+(nouveaux?\s+)?(messages?|conversations?)|checking for new messages|vérification de nouveaux messages)/i;
 let canal = "TOUS", relevage = false, derniereErreur = "", prochainEssai = 0;
 let reglages = Object.assign({apps:APPS_DEFAUT, groupes:false, alerteHaute:true, ignores:[]}, JSON.parse(store.get("reglages") || "{}"));
+if(!reglages.v2){ reglages.v2 = true; ["Gmail","Outlook"].forEach(a=>{ if(!reglages.apps.includes(a)) reglages.apps.push(a); }); store.set("reglages", JSON.stringify(reglages)); }   // e-mails par notifications
 const saveReg = () => store.set("reglages", JSON.stringify(reglages));
 const saveLocal = () => { local = local.slice(-300); store.set("msgs_local", JSON.stringify(local)); };
 
@@ -711,7 +712,7 @@ try{ P("App")?.addListener("appUrlOpen", e=>{ if(String(e.url).startsWith("com.c
 
 /* ================= Écran Comptes ================= */
 const SWITCH = (on, attr) => `<button class="sw ${on?"on":""}" ${attr} aria-label="${on?"Activé":"Désactivé"}"><i></i></button>`;
-const RESEAUX = [["WhatsApp","💬","#25d366",/whatsapp$/i,["WhatsApp"]],["WhatsApp Business","💼","#128c7e",/business/i,["WhatsApp Business"]],
+const RESEAUX = [["Gmail","✉️","#d9534f",/gmail/i,["Gmail"]],["Outlook / Hotmail","📧","#0f6cbd",/outlook/i,["Outlook"]],["WhatsApp","💬","#25d366",/whatsapp$/i,["WhatsApp"]],["WhatsApp Business","💼","#128c7e",/business/i,["WhatsApp Business"]],
                  ["Telegram","✈️","#2aabee",/telegram/i,["Telegram"]],["SMS","📱","#8d99a6",/sms/i,["SMS"]]];
 async function majComptes(){
   const connecte = !!store.get("refresh");
@@ -728,14 +729,15 @@ async function majComptes(){
     const pv = PROV[k];
     for(const c of comptesMail[k]) h += ligne(pv.ico, "#3a4350", c.email, c.expire ? "⚠️ Reconnexion nécessaire" : `${pv.canal} · ${nb(pv.canal)} message(s) analysés`,
       c.expire ? `<button class="chip" data-add="${k}">Reconnecter</button>` : `<button class="chip" data-del="${k}|${esc(c.email)}">Retirer</button>`);
-    h += ligne("＋", "#2b3138", `Ajouter un compte ${pv.nom}`, comptesMail[k].length ? "Un autre compte" : "Choisissez votre compte, en lecture seule", `<button class="chip on" data-add="${k}">Ajouter</button>`);
   }
   for(const [nom, ico, fond, re, apps] of RESEAUX){
     const actif = apps.some(a=>reglages.apps.includes(a));
-    h += ligne(ico, fond, nom, actif ? (notif ? `Connecté · ${nb(nom)} message(s)` : "Activé, en attente de l'accès aux notifications") : "Désactivé", SWITCH(actif, `data-app-sw="${esc(apps[0])}"`));
+    h += ligne(ico, fond, nom, actif ? (notif ? `Connecté · ${nb(apps[0])} message(s)` : "Activé, en attente de l'accès aux notifications") : "Désactivé", SWITCH(actif, `data-app-sw="${esc(apps[0])}"`));
   }
   if(mailErreur) h += `<div class="err">${esc(mailErreur)}</div>`;
-  h += `<details style="margin-top:12px"><summary class="sub">Configuration avancée (identifiants client)</summary>
+  h += `<div class="sub" style="margin-top:8px">Gmail et Outlook sont lus via leurs notifications : tous les comptes déjà configurés dans ces applications sont pris en compte, sans identifiant à créer.</div>`;
+  h += `<details style="margin-top:12px"><summary class="sub">Connexion directe aux boîtes mail (avancé, historique des e-mails)</summary>
+    <div class="actions"><button data-add="google">Ajouter un compte Gmail</button><button data-add="ms">Ajouter Outlook / Hotmail</button></div>
     <div class="sub" style="margin-top:6px">Google (client Android)</div><input id="cGoogle" placeholder="xxxx.apps.googleusercontent.com" value="${esc(clientDe("google"))}">
     <div class="sub">Microsoft (Azure)</div><input id="cMs" placeholder="identifiant d'application (client)" value="${esc(clientDe("ms"))}">
     <div class="actions"><button id="cSave">Enregistrer</button></div></details>`;
