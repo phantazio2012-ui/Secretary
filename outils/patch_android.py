@@ -27,7 +27,7 @@ PACKAGES = [
     "org.thunderdog.challegam", "com.facebook.orca", "org.thoughtcrime.securesms",
     "com.google.android.apps.messaging", "com.samsung.android.messaging", "com.android.mms",
     "com.instagram.android", "com.discord", "com.viber.voip", "com.skype.raider",
-    "com.tencent.mm", "com.microsoft.teams", "com.Slack", "com.linkedin.android", "com.snapchat.android",
+    "com.google.android.gm", "com.tencent.mm", "com.microsoft.teams", "com.Slack", "com.linkedin.android", "com.snapchat.android",
 ]
 SERVICE = """        <service
             android:name=".SecretaryListenerService"
@@ -38,6 +38,15 @@ SERVICE = """        <service
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+"""
+
+
+OAUTH_FILTER = """            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="{scheme}" />
+            </intent-filter>
 """
 
 
@@ -70,6 +79,9 @@ def main() -> None:
     if "SecretaryListenerService" not in m:
         assert "</application>" in m, "balise </application> introuvable"
         m = m.replace("</application>", SERVICE + "    </application>", 1)
+    if f'android:scheme="{app_id}"' not in m:   # retour de connexion Google (OAuth) : com.xxx:/oauth2redirect
+        assert "</activity>" in m, "balise </activity> introuvable"
+        m = m.replace("</activity>", OAUTH_FILTER.format(scheme=app_id) + "        </activity>", 1)
     manifest.write_text(m, encoding="utf-8")
     print("AndroidManifest.xml mis à jour")
 

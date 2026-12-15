@@ -525,6 +525,7 @@ async function relever(){
       }
       saveLocal();
     }
+    if(gmComptes.length && Date.now() >= prochainGmail){ prochainGmail = Date.now() + 180000; try{ await gmailSync(); }catch(_){} }
     for(let tour=0; tour<3 && Date.now() >= prochainEssai; tour++){
       const lot = local.filter(m=>m.analyse===false && (m.tentatives||0) < 3).slice(0,10);
       if(!lot.length || !store.get("gemini_key")) break;
@@ -581,6 +582,85 @@ async function majEtatReglages(){
                              : "Aucune clé : les messages sont captés mais pas analysés.");
 }
 
+/* ================= Gmail (connexion Google OAuth, lecture seule) ================= */
+const REDIRECT_GOOGLE = "com.cyrille.secretaryia:/oauth2redirect";
+const GOOGLE_CLIENT_DEFAUT = "";                         // facultatif : identifiant client intégré au build
+let gmComptes = []; try{ gmComptes = JSON.parse(store.get("gmail")||"[]"); }catch(_){}
+let prochainGmail = 0, gmErreur = "";
+const saveGm = () => store.set("gmail", JSON.stringify(gmComptes));
+const googleClient = () => store.get("google_client") || GOOGLE_CLIENT_DEFAUT;
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+async function gmailConnecter(){
+  const id = googleClient();
+  if(!id){ gmErreur = "Renseignez d'abord l'identifiant client Google ci-dessous."; majComptes(); return; }
+  const verifier = b64u(crypto.getRandomValues(new Uint8Array(32)));
+  const challenge = b64u(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+  const state = b64u(crypto.getRandomValues(new Uint8Array(12)));
+  store.set("gm_pkce", JSON.stringify({verifier, state}));
+  const url = "https://accounts.google.com/o/oauth2/v2/auth?" + new URLSearchParams({
+    client_id:id, redirect_uri:REDIRECT_GOOGLE, response_type:"code", state,
+    scope:"https://www.googleapis.com/auth/gmail.readonly email", code_challenge:challenge, code_challenge_method:"S256",
+    access_type:"offline", prompt:"consent select_account"});
+  const B = P("Browser");
+  try{ B ? await B.open({url}) : window.open(url, "_system"); }catch(_){ window.open(url, "_system"); }
+}
+async function gmailRetour(urlRetour){
+  try{
+    const u = new URL(urlRetour); const code = u.searchParams.get("code"), state = u.searchParams.get("state");
+    const pk = JSON.parse(store.get("gm_pkce")||"null"); store.del("gm_pkce");
+    if(u.searchParams.get("error")){ gmErreur = "Connexion annulée ou refusée par Google (" + u.searchParams.get("error") + ")."; return majComptes(); }
+    if(!code || !pk || pk.state !== state) return;
+    const r = await fetch("https://oauth2.googleapis.com/token", {method:"POST", headers:{"Content-Type":"application/x-www-form-urlencoded"},
+      body:new URLSearchParams({client_id:googleClient(), code, code_verifier:pk.verifier, redirect_uri:REDIRECT_GOOGLE, grant_type:"authorization_code"})});
+    const j = await r.json();
+    if(!r.ok) throw new Error(j.error_description || j.error || "Échange refusé");
+    const p = await (await fetch("https://gmail.googleapis.com/gmail/v1/users/me/profile", {headers:{Authorization:"Bearer "+j.access_token}})).json();
+    const email = p.emailAddress; if(!email) throw new Error("Adresse introuvable");
+    const compte = {email, access:j.access_token, exp:Date.now()+(j.expires_in-60)*1000, refresh:j.refresh_token || gmComptes.find(c=>c.email===email)?.refresh, expire:false};
+    gmComptes = gmComptes.filter(c=>c.email!==email).concat(compte); saveGm(); gmErreur = "";
+    prochainGmail = 0; majComptes(); relever();
+  }catch(e){ gmErreur = "Connexion Gmail impossible : " + e.message; majComptes(); }
+}
+async function gmailToken(c){
+  if(c.access && Date.now() < c.exp) return c.access;
+  const r = await fetch("https://oauth2.googleapis.com/token", {method:"POST", headers:{"Content-Type":"application/x-www-form-urlencoded"},
+    body:new URLSearchParams({client_id:googleClient(), refresh_token:c.refresh||"", grant_type:"refresh_token"})});
+  const j = await r.json();
+  if(!r.ok){ if(j.error === "invalid_grant"){ c.expire = true; saveGm(); } throw new Error(j.error || "Jeton refusé"); }
+  c.access = j.access_token; c.exp = Date.now() + (j.expires_in-60)*1000; c.expire = false; saveGm(); return c.access;
+}
+async function gmailSync(){
+  if(!gmComptes.length || !googleClient()) return;
+  const vus = new Set(JSON.parse(store.get("gm_vus")||"[]"));
+  let nouveau = 0;
+  for(const c of gmComptes){
+    if(c.expire) continue;
+    try{
+      const tk = await gmailToken(c), H = {Authorization:"Bearer "+tk};
+      const l = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=15&q=" +
+        encodeURIComponent("in:inbox newer_than:3d -category:promotions -category:social -category:forums"), {headers:H});
+      if(!l.ok) throw new Error("Gmail " + l.status);
+      for(const {id} of ((await l.json()).messages || [])){
+        const cle = `gm:${c.email}:${id}`;
+        if(vus.has(cle) || local.some(x=>x.id===cle)) continue;
+        const r = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject`, {headers:H});
+        if(!r.ok) continue;
+        const m = await r.json(), h = n => (m.payload?.headers||[]).find(x=>x.name.toLowerCase()===n)?.value || "";
+        const de = h("from"), nom = (de.match(/^"?([^"<]+?)"?\s*</)||[])[1] || de, sujet = h("subject"), texte = `${sujet} — ${m.snippet||""}`;
+        vus.add(cle);
+        if(reglages.ignores.some(w=>w && `${de} ${texte}`.toLowerCase().includes(w))) continue;
+        local.push({id:cle, local:true, canal:"Gmail", compte:c.email, pkg:"com.google.android.gm", expediteur:nom, identite:nom, auteur:"", groupe:false,
+          texte, sujet, horodatage:new Date(Number(m.internalDate)||Date.now()).toISOString(), priorite:"MOYENNE", categorie:"Autre",
+          resume:texte.slice(0,140), necessite_reponse:false, reponse_suggeree:"", rappel_type:"aucun", rappel_date:"", analyse:false, tentatives:0});
+        nouveau++;
+      }
+    }catch(e){ gmErreur = `${c.email} : ${e.message}`; }
+  }
+  store.set("gm_vus", JSON.stringify([...vus].slice(-600)));
+  if(nouveau) saveLocal();
+}
+try{ P("App")?.addListener("appUrlOpen", e=>{ if(String(e.url).startsWith("com.cyrille.secretaryia:")){ try{ P("Browser")?.close(); }catch(_){} gmailRetour(e.url); } }); }catch(_){}
+
 /* ---- Compte d'accès et comptes de messagerie connectés ---- */
 async function majComptes(){
   const connecte = !!store.get("refresh");
@@ -594,13 +674,27 @@ async function majComptes(){
     const suivi = apps.some(a=>reglages.apps.includes(a));
     return ligne("💬", nom, !notif ? "Autorisez l'accès aux notifications pour le connecter." : !suivi ? "Application non suivie : cochez-la plus bas." : `Connecté via les notifications (${nb(re)} message(s) reçus).`, notif && suivi);
   };
+  const gmailBloc = `<div class="who" style="margin-top:10px">✉️ Gmail</div>` +
+    (gmComptes.length ? gmComptes.map(c=>`<div class="sub">${c.expire?"⚠️":"✅"} ${esc(c.email)} ${c.expire?"— reconnexion nécessaire":`(${nb(/gmail/i)} message(s) analysés)`}
+      <button class="chip" data-gm-del="${esc(c.email)}">Retirer</button></div>`).join("") : `<div class="sub">⚠️ Aucun compte Gmail connecté.</div>`) +
+    (gmErreur ? `<div class="err">${esc(gmErreur)}</div>` : "") +
+    `<div class="actions"><button data-gm-add="1">➕ Ajouter un compte Gmail</button></div>` +
+    `<div class="sub" style="margin-top:8px">Identifiant client Google (type Android) :</div>
+     <input id="gClient" placeholder="xxxxx.apps.googleusercontent.com" value="${esc(googleClient())}">
+     <div class="actions"><button data-gm-client="1">Enregistrer l'identifiant</button></div>`;
   const mail = (nom, re) => ligne("✉️", nom, `Géré par le backend (${nb(re)} message(s) analysés). Ajout d'un compte : <code>python agent_perso.py --ajouter-compte NOM</code>. Connexion directe dans l'app : prévue.`, nb(re) > 0);
   $("#comptes").innerHTML =
     viaNotif("WhatsApp", /whatsapp/i, ["WhatsApp","WhatsApp Business"]) +
     viaNotif("Telegram", /telegram/i, ["Telegram"]) +
     viaNotif("SMS", /sms/i, ["SMS"]) +
-    mail("Gmail", /gmail/i) + mail("Outlook / Hotmail", /outlook|hotmail|imap/i);
+    gmailBloc + mail("Outlook / Hotmail", /outlook|hotmail|imap/i);
 }
+$("#comptes").addEventListener("click", e=>{
+  const t = e.target;
+  if(t.dataset.gmAdd) gmailConnecter();
+  if(t.dataset.gmDel){ gmComptes = gmComptes.filter(c=>c.email!==t.dataset.gmDel); saveGm(); majComptes(); }
+  if(t.dataset.gmClient){ store.set("google_client", $("#gClient").value.trim()); gmErreur = ""; majComptes(); }
+});
 $("#aBtn").onclick = async ()=>{
   $("#aErr").textContent = "";
   try{ await signIn($("#aEmail").value.trim(), $("#aPwd").value); $("#aPwd").value=""; charger(); majComptes(); }

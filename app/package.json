@@ -2,10 +2,11 @@
   "name": "secretary-ia",
   "version": "1.3.0",
   "private": true,
-  "description": "Secretary IA : secrétaire personnelle intelligente",
+  "description": "Secretary IA : secr\u00e9taire personnelle intelligente",
   "dependencies": {
     "@capacitor-community/contacts": "^6.1.1",
     "@capacitor/android": "^6.0.0",
+    "@capacitor/app": "^6.0.0",
     "@capacitor/browser": "^6.0.5",
     "@capacitor/cli": "^6.0.0",
     "@capacitor/core": "^6.0.0",

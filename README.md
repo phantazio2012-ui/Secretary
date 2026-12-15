@@ -123,3 +123,12 @@ Secretary IA lit les **notifications** du téléphone (WhatsApp, WhatsApp Busine
 - **Interface** (écrans, réglages, analyse) : téléchargée toute seule depuis GitHub à l'ouverture de l'app et appliquée au démarrage suivant, sans réinstaller. Si la nouvelle interface ne démarre pas, l'app revient automatiquement à celle de l'APK.
 - **Partie native** (permissions, lecture des notifications) : nécessite un nouvel APK ; le bandeau « Mise à jour disponible » le propose.
 - **Installation bloquée par Google Play Protect** : touchez « Plus de détails » puis « Installer quand même », ou désactivez temporairement l'analyse des applis dans Play Store > Play Protect.
+
+## 11. Connecter Gmail dans l'application
+
+1. Google Cloud Console > nouveau projet > **API et services > Bibliothèque** > activer **Gmail API**.
+2. **Écran de consentement OAuth** : type Externe, état **Test**, ajoutez votre adresse Gmail dans « Utilisateurs de test », puis l'étendue `gmail.readonly`.
+3. **Identifiants > Créer des identifiants > ID client OAuth > Android** : nom de package `com.cyrille.secretaryia`, empreinte SHA-1 de la clé de signature (voir `signature/`).
+4. Dans l'app : Réglages > Comptes de messagerie > collez l'identifiant client > **Ajouter un compte Gmail**.
+
+Lecture seule (`gmail.readonly`). En mode Test, Google invalide la connexion tous les 7 jours : l'app affiche « reconnexion nécessaire ». Seul un passage en production vérifié par Google supprime cette limite. Les e-mails relevés (boîte de réception, hors promotions/réseaux sociaux, 3 derniers jours) sont analysés par Gemini comme les messages.
