@@ -98,3 +98,22 @@ Gardez `secretary-ia.jks` en lieu sûr (hors du dépôt) : si vous le perdez, pl
 - Seul secret à créer : **`KEYSTORE_PASSWORD`** (Settings > Secrets and variables > Actions > Secrets > New repository secret). L'alias (`secretaryia`) et le mot de passe de la clé en découlent automatiquement.
 - La clé API web Firebase est écrite dans `app/www/index.html` (elle est publique par conception). Renseignez aussi `dbUrl` à cet endroit, ou créez le secret `FIREBASE_DB_URL`.
 - Ne publiez jamais le mot de passe dans le dépôt : sans lui, le fichier de clé est inutilisable pour un tiers.
+
+## 9. WhatsApp, Telegram, SMS et autres messageries (lecture des notifications)
+
+Secretary IA lit les **notifications** du téléphone (WhatsApp, WhatsApp Business, Telegram, Messenger, Signal, SMS, Discord, Viber, Teams, Slack, LinkedIn…) et les analyse avec Gemini : résumé, priorité HAUTE/MOYENNE/BASSE, réponse suggérée, rappel proposé. Tout apparaît dans l'onglet **Messages**, avec un filtre par source (puces en haut).
+
+**Activation (une fois, sur le téléphone)**
+1. Installez l'APK, ouvrez l'app, allez dans **⚙️ Réglages**.
+2. Collez votre **clé Gemini** (elle reste uniquement sur le téléphone, jamais dans le dépôt).
+3. Touchez **Autoriser l'accès aux notifications** et activez Secretary IA.
+4. Android 13 et plus, APK installé hors Play Store : si l'option est grisée, ouvrez *Paramètres > Applications > Secretary IA > ⋮ > Autoriser les paramètres restreints*, puis recommencez l'étape 3.
+5. Choisissez les applications à suivre et, si besoin, les contacts/mots à ignorer. Les groupes sont ignorés par défaut.
+
+**Limites**
+- Seuls les **nouveaux** messages reçus après l'activation sont captés (pas d'historique) ; le texte peut être tronqué par la notification.
+- L'analyse se fait quand l'app est ouverte ; les messages reçus entre-temps sont mis en file (300 max) puis analysés à l'ouverture.
+- Une alerte locale est émise pour les messages HAUTE priorité.
+- **Confidentialité** : le texte des messages retenus est envoyé à Google Gemini pour analyse. Retirez les applications sensibles dans Réglages si vous ne le souhaitez pas.
+- Le module natif (`app/native/*.java`, `outils/patch_android.py`) est injecté automatiquement par le workflow GitHub ; rien à faire à la main.
+- Pour lire aussi l'historique ou répondre automatiquement, il faudrait une passerelle serveur (Evolution API pour WhatsApp, API utilisateur pour Telegram) : option B, possible plus tard.

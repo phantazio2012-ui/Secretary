@@ -1,0 +1,17 @@
+# Secrets : ne jamais publier
+backend/.env
+backend/service-account.json
+backend/credentials.json
+backend/token_*.json
+backend/comptes.json
+backend/dernier_point.json
+backend/mails_traites.json
+backend/.venv/
+__pycache__/
+# App
+app/node_modules/
+app/android/
+
+# Cles de signature
+*.jks
+secrets-github.txt

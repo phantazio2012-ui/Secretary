@@ -23,7 +23,8 @@
   button{border:0;border-radius:10px;padding:9px 13px;background:var(--card2);color:var(--text);cursor:pointer}
   button:active{opacity:.7}
   .tabs{display:flex;gap:6px;margin-bottom:8px}
-  .tabs button{flex:1;background:var(--card);padding:9px 4px}
+  .tabs button{flex:1;background:var(--card);padding:9px 4px;font-size:13px}
+  .tabs button[data-tab=reglages]{flex:0 0 44px}
   .tabs button.on,.chip.on{background:var(--accent);color:#1a1e23;font-weight:600}
   .chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;flex-wrap:wrap}
   .chip{flex:none;padding:6px 12px;border-radius:999px;background:var(--card);font-size:13px}
@@ -59,8 +60,10 @@
     <button data-tab="msgs" class="on">Messages</button>
     <button data-tab="rappels">⏰ Rappels</button>
     <button data-tab="search">🔍 Recherche</button>
+    <button data-tab="reglages" title="Réglages">⚙️</button>
   </div>
   <div id="filters" class="chips"></div>
+  <div id="canaux" class="chips" style="margin-top:4px"></div>
 </header>
 
 <main>
@@ -74,7 +77,7 @@
   <!-- MESSAGES -->
   <section id="tab-msgs">
     <div id="login" class="hidden">
-      <p class="sub">Connexion à votre base Firebase (compte créé dans Firebase Authentication).</p>
+      <p class="sub">Facultatif : connexion à votre base Firebase pour voir aussi les e-mails analysés par le backend. Vos messageries du téléphone fonctionnent sans connexion.</p>
       <input id="email" type="email" placeholder="E-mail" autocomplete="username">
       <input id="pwd" type="password" placeholder="Mot de passe" autocomplete="current-password">
       <button id="loginBtn">Se connecter</button>
@@ -106,6 +109,31 @@
     <button id="scanBtn" style="margin-top:8px">🔍 Rechercher</button>
     <div id="searchOut"></div>
   </section>
+
+  <!-- RÉGLAGES -->
+  <section id="tab-reglages" class="hidden">
+    <div class="card neutre">
+      <div class="who">Lecture de vos messageries</div>
+      <div id="notifEtat" class="sub"></div>
+      <div class="actions"><button id="notifBtn">Autoriser l'accès aux notifications</button></div>
+      <div class="sub" style="margin-top:8px">Si Android affiche « Paramètre restreint » : Paramètres → Applications → Secretary IA → ⋮ → Autoriser les paramètres restreints, puis réessayez. Les notifications de WhatsApp, Telegram… doivent rester activées dans Android.</div>
+    </div>
+    <div class="card neutre">
+      <div class="who">Analyse IA (Gemini)</div>
+      <input id="gkey" type="password" placeholder="Clé API Gemini" autocomplete="off">
+      <div class="actions"><button id="gkeyBtn">Enregistrer la clé</button></div>
+      <div id="gEtat" class="sub" style="margin-top:6px"></div>
+      <div class="sub">Clé gratuite sur aistudio.google.com/apikey. Elle reste uniquement sur ce téléphone. Le texte des messages est envoyé à Google pour l'analyse.</div>
+    </div>
+    <div class="card neutre">
+      <div class="who">Applications surveillées</div>
+      <div class="chips" id="appsChips" style="margin-top:6px"></div>
+      <div class="chips" id="optChips" style="margin-top:8px"></div>
+      <h2>À ignorer (un par ligne)</h2>
+      <textarea id="ignores" rows="3" placeholder="Noms de contacts ou mots à ignorer"></textarea>
+      <div class="actions"><button id="ignBtn">Enregistrer</button><button id="viderBtn">Vider les messages du téléphone</button></div>
+    </div>
+  </section>
 </main>
 
 <script>
@@ -130,6 +158,8 @@ const store = { get:k=>{try{return localStorage.getItem(k)}catch(e){return null}
 
 let messages = [], prio = "TOUS", idToken = null, tokenExp = 0;
 let rappels = JSON.parse(store.get("rappels") || "[]");
+let local = JSON.parse(store.get("msgs_local") || "[]");   // messages captés sur ce téléphone
+const tous = () => [...messages, ...local];
 let rType = "appel";
 const TYPES = [["appel","📞 Appel"],["message","💬 Message"],["rendez-vous","📅 Rendez-vous"],["autre","🔔 Autre"]];
 const ICON = Object.fromEntries(TYPES.map(([k,v])=>[k, v.split(" ")[0]]));
@@ -173,12 +203,12 @@ async function fb(path, method="GET", body){
 const ORDRE = {HAUTE:0, MOYENNE:1, BASSE:2};
 async function charger(){
   const out = $("#msgs");
-  if(!(await getToken())){ $("#login").classList.remove("hidden"); out.innerHTML=""; return; }
+  if(!(await getToken())){ $("#login").classList.remove("hidden"); afficher(); return; }
   $("#login").classList.add("hidden");
-  out.innerHTML = '<div class="msg">Chargement…</div>';
+  if(!tous().length) out.innerHTML = '<div class="msg">Chargement…</div>';
   const r = await fb(`agent_point.json?orderBy=%22%24key%22&limitToLast=${CONFIG.maxMessages}`);
   if(r.status === 401){ store.del("refresh"); idToken=null; charger(); return; }
-  if(!r.ok){ out.innerHTML = `<div class="msg err">Impossible de charger (erreur ${r.status}).</div>`; return; }
+  if(!r.ok){ afficher(); out.insertAdjacentHTML("afterbegin", `<div class="msg err">E-mails indisponibles (erreur ${r.status}).</div>`); return; }
   messages = Object.entries(r.data || {}).map(([id,v])=>({id,...v}));
   afficher();
   syncRappelsDistants();
@@ -190,16 +220,20 @@ function cardHtml(m){
     <div class="who">${esc(m.identite || m.expediteur)}</div>
     <div class="sub">${esc(m.sujet || m.expediteur)} · ${esc((m.horodatage||"").replace("T"," ").slice(0,16))}</div>
     <div>${esc(m.resume)}</div>
+    ${m.local && m.texte ? `<div class="sub" style="margin-top:4px">« ${esc(String(m.texte).slice(0,220))} »</div>` : ""}
+    ${m.local && m.analyse === false ? `<div class="sub">⏳ En attente d'analyse IA</div>` : ""}
     ${m.reponse_suggeree ? `<div class="rep">${esc(m.reponse_suggeree)}</div>`:""}
     <div class="actions">
       ${m.reponse_suggeree ? `<button data-act="copy" data-id="${esc(m.id)}">📋 Copier</button>`:""}
       <button data-act="rem-msg" data-id="${esc(m.id)}">⏰ Rappel${m.rappel_type && m.rappel_type!=="aucun" ? " suggéré":""}</button>
+      ${m.pkg ? `<button data-act="open-app" data-id="${esc(m.id)}">↗ Ouvrir ${esc(m.canal)}</button>` : ""}
     </div></div>`;
 }
 function afficher(){
-  const l = messages.filter(m => prio==="TOUS" || m.priorite===prio);
+  buildCanaux();
+  const l = tous().filter(m => (prio==="TOUS" || m.priorite===prio) && (canal==="TOUS" || m.canal===canal));
   l.sort((a,b)=> (ORDRE[a.priorite]??3)-(ORDRE[b.priorite]??3) || String(b.horodatage).localeCompare(String(a.horodatage)));
-  $("#msgs").innerHTML = l.length ? l.map(cardHtml).join("") : '<div class="empty">Aucun message.</div>';
+  $("#msgs").innerHTML = l.length ? l.map(cardHtml).join("") : '<div class="empty">Aucun message pour l\'instant. Autorisez la lecture des notifications dans ⚙️.</div>';
 }
 function buildFilters(){
   $("#filters").innerHTML = ["TOUS","HAUTE","MOYENNE","BASSE"].map(p=>
@@ -301,7 +335,7 @@ $("#dirs").addEventListener("click", e=>{ const d=e.target.dataset.d; if(!d) ret
 const section = (t, html) => `<h2>${t}</h2>${html}`;
 
 function searchMessages(kw){
-  const hits = messages.filter(m => [m.expediteur,m.identite,m.sujet,m.resume,m.reponse_suggeree,m.categorie,m.compte,m.canal]
+  const hits = tous().filter(m => [m.expediteur,m.identite,m.sujet,m.resume,m.reponse_suggeree,m.categorie,m.compte,m.canal]
     .join(" ").toLowerCase().includes(kw)).slice(0, 30);
   return section(`Messages (${hits.length})`, hits.length ? hits.map(cardHtml).join("") : '<div class="empty">Aucun message.</div>');
 }
@@ -379,14 +413,17 @@ document.addEventListener("click", async e=>{
   const b = e.target.closest("[data-act]"); if(!b) return;
   const act = b.dataset.act, id = b.dataset.id;
   if(act === "copy"){
-    const m = messages.find(x=>x.id===id); if(!m) return;
+    const m = tous().find(x=>x.id===id); if(!m) return;
     try{ await navigator.clipboard.writeText(m.reponse_suggeree); }
     catch(_){ const t=document.createElement("textarea"); t.value=m.reponse_suggeree;
               document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); }
     b.textContent = "✓ Copié"; setTimeout(()=>b.textContent="📋 Copier",1500);
+  }else if(act === "open-app"){
+    const m = tous().find(x=>x.id===id); if(!m) return;
+    try{ await P("SecretaryNotif")?.openApp({package:m.pkg}); }catch(_){}
   }else if(act === "rem-msg"){
-    const m = messages.find(x=>x.id===id); if(!m) return;
-    const tel = m.numero || "";
+    const m = tous().find(x=>x.id===id); if(!m) return;
+    const tel = m.numero || "";   // les messageries du téléphone donnent un nom, pas de numéro
     prefillRappel({ type: m.rappel_type && m.rappel_type!=="aucun" ? m.rappel_type : "appel",
       titre: `${m.rappel_type==="rendez-vous"?"RDV":"Répondre à"} ${m.identite || m.expediteur}`.slice(0,80),
       contact: m.identite || "", numero: tel, quand: toInput(m.rappel_date) , note: m.resume || "" });
@@ -402,12 +439,163 @@ document.addEventListener("click", async e=>{
   }
 });
 
+/* ================= Messageries du téléphone (notifications) ================= */
+const GEMINI_MODEL = "gemini-2.5-flash";
+const APPS_DEFAUT = ["WhatsApp","WhatsApp Business","Telegram","SMS","Messenger","Signal"];
+const APPS_TOUTES = ["WhatsApp","WhatsApp Business","Telegram","SMS","Messenger","Signal","Instagram","Discord","Viber","Skype","WeChat","Teams","Slack","LinkedIn","Snapchat"];
+const CATEGORIES = ["Emploi","Réponse à demande","Particulier","Abonnement","Autre"];
+const BRUIT = /^(\d+\s+(nouveaux?\s+)?(messages?|conversations?)|checking for new messages|vérification de nouveaux messages)/i;
+let canal = "TOUS", relevage = false, derniereErreur = "", prochainEssai = 0;
+let reglages = Object.assign({apps:APPS_DEFAUT, groupes:false, alerteHaute:true, ignores:[]}, JSON.parse(store.get("reglages") || "{}"));
+const saveReg = () => store.set("reglages", JSON.stringify(reglages));
+const saveLocal = () => { local = local.slice(-300); store.set("msgs_local", JSON.stringify(local)); };
+
+const SYSTEME = "Tu es l'assistant personnel de Cyrille, basé à Abidjan (Côte d'Ivoire), actif dans l'informatique et les enquêtes de terrain. " +
+  "Pour chaque message reçu (champ i = identifiant), donne : categorie, priorite (HAUTE si urgent, client, opportunité ou personnel important ; BASSE pour promotions et notifications automatiques), " +
+  "un résumé d'une phrase en français, necessite_reponse, une reponse_suggeree courte et polie (vide si inutile), et, si un appel, une réponse différée ou un rendez-vous est évoqué, " +
+  "rappel_type et rappel_date (ISO 8601 locale YYYY-MM-DDTHH:MM, calculée à partir de la date actuelle fournie) ; sinon rappel_type='aucun' et rappel_date vide.";
+
+function retenir(it){
+  if(!it || !it.text || !reglages.apps.includes(it.app)) return false;
+  if(it.groupe && !reglages.groupes) return false;
+  if(BRUIT.test(String(it.text).trim())) return false;
+  const hay = `${it.title} ${it.auteur||""} ${it.text}`.toLowerCase();
+  return !reglages.ignores.some(w => w && hay.includes(w));
+}
+
+async function analyserLot(lot){
+  const cle = store.get("gemini_key"); if(!cle) return null;
+  const corps = {
+    systemInstruction:{parts:[{text:SYSTEME}]},
+    contents:[{role:"user",parts:[{text:`Date et heure actuelles : ${new Date().toString()}\nMessages : ` +
+      JSON.stringify(lot.map((m,i)=>({i, application:m.canal, expediteur:m.expediteur, texte:m.texte})))}]}],
+    generationConfig:{ temperature:0.3, responseMimeType:"application/json",
+      responseSchema:{type:"ARRAY",items:{type:"OBJECT",properties:{
+        i:{type:"INTEGER"}, categorie:{type:"STRING",enum:CATEGORIES}, priorite:{type:"STRING",enum:["HAUTE","MOYENNE","BASSE"]},
+        resume:{type:"STRING"}, necessite_reponse:{type:"BOOLEAN"}, reponse_suggeree:{type:"STRING"},
+        rappel_type:{type:"STRING",enum:["appel","message","rendez-vous","autre","aucun"]}, rappel_date:{type:"STRING"}},
+        required:["i","categorie","priorite","resume","necessite_reponse"]}} }
+  };
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(cle)}`,
+    {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(corps)});
+  if(!r.ok){ const e = new Error("Gemini " + r.status); e.status = r.status; throw e; }
+  const j = await r.json();
+  return JSON.parse(j.candidates[0].content.parts[0].text);
+}
+
+async function alerter(m){
+  const LN = P("LocalNotifications"); if(!LN) return;
+  try{
+    await LN.requestPermissions();
+    await LN.schedule({notifications:[{ id:(Date.now()+Math.floor(Math.random()*1000)) % 2147483000,
+      title:`🔴 ${m.canal} · ${m.identite}`, body:m.resume, schedule:{at:new Date(Date.now()+1500)} }]});
+  }catch(_){}
+}
+
+async function relever(){
+  if(relevage) return; relevage = true;
+  try{
+    const N = P("SecretaryNotif");
+    if(N){
+      const r = await N.getPending();
+      for(const it of (r.items || [])){
+        if(!retenir(it) || local.some(x=>x.id===it.id)) continue;
+        local.push({ id:it.id, local:true, canal:it.app, pkg:it.pkg, expediteur:it.title, identite:it.title,
+          auteur:it.auteur||"", groupe:!!it.groupe, texte:it.text, sujet:"",
+          horodatage:new Date(it.time).toISOString(), priorite:"MOYENNE", categorie:"Autre",
+          resume:String(it.text).slice(0,140), necessite_reponse:false, reponse_suggeree:"",
+          rappel_type:"aucun", rappel_date:"", analyse:false, tentatives:0 });
+      }
+      saveLocal();
+    }
+    for(let tour=0; tour<3 && Date.now() >= prochainEssai; tour++){
+      const lot = local.filter(m=>m.analyse===false && (m.tentatives||0) < 3).slice(0,10);
+      if(!lot.length || !store.get("gemini_key")) break;
+      try{
+        const res = await analyserLot(lot);
+        for(const a of res){
+          const m = lot[a.i]; if(!m) continue;
+          Object.assign(m, {categorie:a.categorie, priorite:a.priorite, resume:a.resume, necessite_reponse:!!a.necessite_reponse,
+            reponse_suggeree:a.reponse_suggeree||"", rappel_type:a.rappel_type||"aucun", rappel_date:a.rappel_date||"", analyse:true});
+          if(m.priorite === "HAUTE" && reglages.alerteHaute) alerter(m);
+        }
+        lot.forEach(m=>{ if(m.analyse === false) m.tentatives = (m.tentatives||0) + 1; });
+        derniereErreur = "";
+      }catch(e){
+        prochainEssai = Date.now() + 60000;     // on réessaie dans 1 minute, sans perdre les messages
+        derniereErreur = (e.status === 400 || e.status === 403) ? "Clé Gemini refusée : vérifiez-la ci-dessus." : "Analyse IA indisponible pour le moment (" + e.message + ").";
+        break;
+      }
+      saveLocal();
+    }
+    saveLocal(); afficher(); majEtatReglages();
+  }catch(e){ console.warn("relever", e); }
+  finally{ relevage = false; }
+}
+
+function buildCanaux(){
+  const noms = [...new Set(tous().map(m=>m.canal).filter(Boolean))].sort();
+  if(canal !== "TOUS" && !noms.includes(canal)) canal = "TOUS";
+  $("#canaux").innerHTML = noms.length > 1
+    ? ["TOUS", ...noms].map(c=>`<button class="chip ${c===canal?"on":""}" data-c="${esc(c)}">${c==="TOUS"?"Toutes sources":esc(c)}</button>`).join("") : "";
+}
+$("#canaux").addEventListener("click", e=>{ const c = e.target.dataset.c; if(c){ canal = c; afficher(); }});
+
+/* ---- Réglages ---- */
+function buildReglages(){
+  $("#appsChips").innerHTML = APPS_TOUTES.map(a=>`<button class="chip ${reglages.apps.includes(a)?"on":""}" data-app="${esc(a)}">${esc(a)}</button>`).join("");
+  $("#optChips").innerHTML =
+    `<button class="chip ${reglages.groupes?"on":""}" data-opt="groupes">Inclure les groupes</button>` +
+    `<button class="chip ${reglages.alerteHaute?"on":""}" data-opt="alerte">Alerte si priorité haute</button>`;
+  $("#ignores").value = reglages.ignores.join("\n");
+  $("#gkey").value = store.get("gemini_key") ? "••••••••••" : "";
+}
+async function majEtatReglages(){
+  const N = P("SecretaryNotif"); let txt;
+  if(!N) txt = "Disponible uniquement dans l'application Android.";
+  else{
+    try{ txt = (await N.isEnabled()).enabled ? "✅ Activée : les nouveaux messages sont captés." : "⚠️ Désactivée : autorisez l'accès pour lire vos messageries."; }
+    catch(_){ txt = "État inconnu."; }
+  }
+  $("#notifEtat").textContent = txt;
+  const attente = local.filter(m=>m.analyse === false).length;
+  $("#gEtat").textContent = derniereErreur ||
+    (store.get("gemini_key") ? "Clé enregistrée sur ce téléphone." + (attente ? ` ${attente} message(s) en attente d'analyse.` : "")
+                             : "Aucune clé : les messages sont captés mais pas analysés.");
+}
+$("#notifBtn").onclick = async ()=>{ try{ await P("SecretaryNotif")?.openSettings(); }catch(_){} };
+$("#gkeyBtn").onclick = ()=>{
+  const v = $("#gkey").value.trim();
+  if(v && !v.startsWith("•")) store.set("gemini_key", v);
+  derniereErreur = ""; prochainEssai = 0; buildReglages(); relever();
+};
+$("#appsChips").addEventListener("click", e=>{
+  const a = e.target.dataset.app; if(!a) return;
+  reglages.apps = reglages.apps.includes(a) ? reglages.apps.filter(x=>x!==a) : [...reglages.apps, a];
+  saveReg(); buildReglages();
+});
+$("#optChips").addEventListener("click", e=>{
+  const o = e.target.dataset.opt; if(!o) return;
+  if(o === "groupes") reglages.groupes = !reglages.groupes; else reglages.alerteHaute = !reglages.alerteHaute;
+  saveReg(); buildReglages();
+});
+$("#ignBtn").onclick = ()=>{
+  reglages.ignores = $("#ignores").value.split("\n").map(s=>s.trim().toLowerCase()).filter(Boolean);
+  saveReg(); $("#ignBtn").textContent = "✓ Enregistré"; setTimeout(()=>$("#ignBtn").textContent="Enregistrer",1500);
+};
+$("#viderBtn").onclick = ()=>{
+  if(!confirm("Supprimer les messages enregistrés sur ce téléphone ?")) return;
+  local = []; saveLocal(); afficher();
+};
+
 /* ================= Onglets & démarrage ================= */
 function setTab(t){
   document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("on", b.dataset.tab===t));
-  ["msgs","rappels","search"].forEach(k=>$("#tab-"+k).classList.toggle("hidden", k!==t));
+  ["msgs","rappels","search","reglages"].forEach(k=>$("#tab-"+k).classList.toggle("hidden", k!==t));
   $("#filters").classList.toggle("hidden", t!=="msgs");
+  $("#canaux").classList.toggle("hidden", t!=="msgs");
   if(t==="rappels") renderRappels();
+  if(t==="reglages"){ buildReglages(); majEtatReglages(); }
 }
 document.querySelector(".tabs").addEventListener("click", e=>{ const t=e.target.dataset.tab; if(t) setTab(t); });
 /* ================= Mise à jour (GitHub Releases) ================= */
@@ -435,7 +623,12 @@ async function verifierMaj(){
 $("#shareBtn").onclick = ()=>$("#partage").classList.toggle("hidden");
 $("#refresh").onclick = ()=>{ charger(); verifierMaj(); };
 
-buildFilters(); buildTypes(); buildSearchChips(); renderRappels(); charger(); verifierMaj();
+buildFilters(); buildTypes(); buildSearchChips(); renderRappels(); afficher(); charger(); verifierMaj();
+// Messageries : relève au démarrage, au retour dans l'application et toutes les 8 s
+try{ P("SecretaryNotif")?.addListener("message", ()=>relever()); }catch(_){}
+document.addEventListener("visibilitychange", ()=>{ if(!document.hidden) relever(); });
+setInterval(()=>{ if(!document.hidden) relever(); }, 8000);
+relever();
 // Replanifie les rappels futurs (utile après réinstallation ou redémarrage)
 rappels.forEach(planifier);
 </script>

@@ -57,9 +57,9 @@ jobs:
           python ../outils/generer_icones.py
           python ../outils/generer_qr.py "${{ github.repository }}" www/qr-telechargement.png
 
-      - name: Permissions Android + numero de version (versionCode croissant)
+      - name: Module natif des messageries, permissions et numero de version
         run: |
-          sed -i 's|<application|<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>\n    <uses-permission android:name="android.permission.READ_CONTACTS"/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>\n    <application|' android/app/src/main/AndroidManifest.xml
+          python ../outils/patch_android.py
           sed -i 's|versionCode 1|versionCode ${{ github.run_number }}|; s|versionName "1.0"|versionName "1.${{ github.run_number }}"|' android/app/build.gradle
 
       - run: npx cap sync android
