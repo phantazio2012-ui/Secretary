@@ -45,6 +45,8 @@ jobs:
           fi
           sed -i "s|__GITHUB_REPO__|${{ github.repository }}|" www/index.html
           sed -i "s|__APP_VERSION__|${{ github.run_number }}|" www/index.html
+          sed -i "s|__GOOGLE_CLIENT__|${{ vars.GOOGLE_CLIENT_ID }}|" www/index.html
+          sed -i "s|__MS_CLIENT__|${{ vars.MS_CLIENT_ID }}|" www/index.html
 
       - run: npm install
       - run: npx cap add android

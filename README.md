@@ -132,3 +132,9 @@ Secretary IA lit les **notifications** du téléphone (WhatsApp, WhatsApp Busine
 4. Dans l'app : Réglages > Comptes de messagerie > collez l'identifiant client > **Ajouter un compte Gmail**.
 
 Lecture seule (`gmail.readonly`). En mode Test, Google invalide la connexion tous les 7 jours : l'app affiche « reconnexion nécessaire ». Seul un passage en production vérifié par Google supprime cette limite. Les e-mails relevés (boîte de réception, hors promotions/réseaux sociaux, 3 derniers jours) sont analysés par Gemini comme les messages.
+
+## 12. Outlook / Hotmail et identifiants intégrés au build
+
+- **Outlook / Hotmail** : portail Azure > Inscriptions d'applications > nouvelle inscription (comptes personnels autorisés) > *Authentification* > ajouter la plateforme « Applications mobiles et de bureau » avec l'URI de redirection `com.cyrille.secretaryia:/oauth2redirect` > *Autorisations d'API* : `Mail.Read`, `User.Read`. Copiez l'ID d'application (client).
+- **Identifiants intégrés** : GitHub > Settings > Secrets and variables > Actions > onglet **Variables** : créez `GOOGLE_CLIENT_ID` et `MS_CLIENT_ID`. Le build les intègre : plus rien à coller dans l'app.
+- Sinon, collez-les dans l'app : Comptes > Configuration avancée.

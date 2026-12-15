@@ -27,7 +27,7 @@ PACKAGES = [
     "org.thunderdog.challegam", "com.facebook.orca", "org.thoughtcrime.securesms",
     "com.google.android.apps.messaging", "com.samsung.android.messaging", "com.android.mms",
     "com.instagram.android", "com.discord", "com.viber.voip", "com.skype.raider",
-    "com.google.android.gm", "com.tencent.mm", "com.microsoft.teams", "com.Slack", "com.linkedin.android", "com.snapchat.android",
+    "com.google.android.gm", "com.microsoft.office.outlook", "com.tencent.mm", "com.microsoft.teams", "com.Slack", "com.linkedin.android", "com.snapchat.android",
 ]
 SERVICE = """        <service
             android:name=".SecretaryListenerService"
