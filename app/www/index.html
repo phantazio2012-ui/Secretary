@@ -136,7 +136,7 @@
   </section>
 </main>
 
-<script>
+<script type="text/plain" id="app">
 /* ======= CONFIGURATION : valeurs de votre projet Firebase ======= */
 const CONFIG = {
   apiKey: "AIzaSyCpYTkHu8ZeGvuq1KRrzEoM0W1fQb3i-5Y",
@@ -620,10 +620,32 @@ async function verifierMaj(){
   }catch(_){}
 }
 
-$("#shareBtn").onclick = ()=>$("#partage").classList.toggle("hidden");
-$("#refresh").onclick = ()=>{ charger(); verifierMaj(); };
+/* Mise à jour de l'interface sans réinstaller (comme Trace Me) : téléchargée depuis GitHub, appliquée au prochain démarrage */
+async function majWeb(){
+  if(CONFIG.repo.includes("__")) return;
+  try{
+    const c = JSON.parse(localStorage.getItem("www_live")||"null");
+    const rc = await fetch(`https://api.github.com/repos/${CONFIG.repo}/commits?path=app/www/index.html&sha=main&per_page=1`);
+    if(!rc.ok) return;
+    const sha = (await rc.json())[0]?.sha;
+    if(!sha || (c && c.sha===sha && c.apk===APP_VERSION)) return;
+    const rh = await fetch(`https://raw.githubusercontent.com/${CONFIG.repo}/main/app/www/index.html`, {cache:"no-store"});
+    if(!rh.ok) return;
+    let html = await rh.text();
+    if(!html.includes("</html>") || !html.includes("Secretary IA")) return;
+    html = html.split("__GITHUB"+"_REPO__").join(CONFIG.repo).split("__APP_"+"VERSION__").join(String(APP_VERSION));
+    localStorage.setItem("www_live", JSON.stringify({html, sha, apk:APP_VERSION, etat:"nouveau"}));
+    $("#maj").innerHTML = `<div class="who">✨ Interface mise à jour</div><div class="sub">Elle sera appliquée au prochain démarrage.</div>
+      <div class="actions"><button id="majWebBtn">Appliquer maintenant</button></div>`;
+    $("#maj").classList.remove("hidden");
+    $("#majWebBtn").onclick = ()=>location.reload();
+  }catch(_){}
+}
 
-buildFilters(); buildTypes(); buildSearchChips(); renderRappels(); afficher(); charger(); verifierMaj();
+$("#shareBtn").onclick = ()=>$("#partage").classList.toggle("hidden");
+$("#refresh").onclick = ()=>{ charger(); verifierMaj(); majWeb(); };
+
+buildFilters(); buildTypes(); buildSearchChips(); renderRappels(); afficher(); charger(); verifierMaj(); majWeb();
 // Messageries : relève au démarrage, au retour dans l'application et toutes les 8 s
 try{ P("SecretaryNotif")?.addListener("message", ()=>relever()); }catch(_){}
 document.addEventListener("visibilitychange", ()=>{ if(!document.hidden) relever(); });
@@ -631,6 +653,31 @@ setInterval(()=>{ if(!document.hidden) relever(); }, 8000);
 relever();
 // Replanifie les rappels futurs (utile après réinstallation ou redémarrage)
 rappels.forEach(planifier);
+// Démarrage réussi : on confirme l'interface téléchargée
+try{ const lc=JSON.parse(localStorage.getItem("www_live")||"null"); if(lc && lc.etat==="essai"){ lc.etat="ok"; localStorage.setItem("www_live", JSON.stringify(lc)); } }catch(_){}
+</script>
+<script>
+/* Lanceur : exécute l'interface téléchargée depuis GitHub si elle est valide, sinon celle de l'APK */
+(function(){
+  var build = Number("__APP_VERSION__")||0;
+  var src = document.getElementById("app").textContent;
+  try{
+    var c = JSON.parse(localStorage.getItem("www_live")||"null");
+    if(c && c.html){
+      if(c.etat==="essai" || c.apk!==build){ localStorage.removeItem("www_live"); }   // essai non confirmé ou nouvel APK
+      else{
+        var d = new DOMParser().parseFromString(c.html, "text/html");
+        var js = d.getElementById("app").textContent;
+        new Function(js);                                                              // erreur de syntaxe -> repli
+        var st = d.querySelector("style"); if(st) document.querySelector("style").textContent = st.textContent;
+        document.body.innerHTML = d.body.innerHTML;
+        document.querySelectorAll("body script").forEach(function(n){ n.remove(); });
+        src = js; c.etat="essai"; localStorage.setItem("www_live", JSON.stringify(c));
+      }
+    }
+  }catch(e){ try{ localStorage.removeItem("www_live"); }catch(_){} }
+  var s = document.createElement("script"); s.text = src; document.body.appendChild(s);
+})();
 </script>
 </body>
 </html>

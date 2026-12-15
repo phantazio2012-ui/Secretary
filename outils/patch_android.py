@@ -18,6 +18,7 @@ ANDROID = APP / "android"
 PERMISSIONS = [
     ('android.permission.READ_EXTERNAL_STORAGE', ' android:maxSdkVersion="32"'),
     ('android.permission.READ_CONTACTS', ""),
+    ('android.permission.WRITE_CONTACTS', ""),   # exigée par le plugin Contacts, même en lecture seule
     ('android.permission.POST_NOTIFICATIONS', ""),
     ('android.permission.SCHEDULE_EXACT_ALARM', ""),
 ]

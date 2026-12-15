@@ -117,3 +117,9 @@ Secretary IA lit les **notifications** du téléphone (WhatsApp, WhatsApp Busine
 - **Confidentialité** : le texte des messages retenus est envoyé à Google Gemini pour analyse. Retirez les applications sensibles dans Réglages si vous ne le souhaitez pas.
 - Le module natif (`app/native/*.java`, `outils/patch_android.py`) est injecté automatiquement par le workflow GitHub ; rien à faire à la main.
 - Pour lire aussi l'historique ou répondre automatiquement, il faudrait une passerelle serveur (Evolution API pour WhatsApp, API utilisateur pour Telegram) : option B, possible plus tard.
+
+## 10. Mises à jour automatiques
+
+- **Interface** (écrans, réglages, analyse) : téléchargée toute seule depuis GitHub à l'ouverture de l'app et appliquée au démarrage suivant, sans réinstaller. Si la nouvelle interface ne démarre pas, l'app revient automatiquement à celle de l'APK.
+- **Partie native** (permissions, lecture des notifications) : nécessite un nouvel APK ; le bandeau « Mise à jour disponible » le propose.
+- **Installation bloquée par Google Play Protect** : touchez « Plus de détails » puis « Installer quand même », ou désactivez temporairement l'analyse des applis dans Play Store > Play Protect.
