@@ -31,10 +31,18 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Injecter la config (secrets, depot, numero de version)
+      - name: Injecter la config (depot, version, et secrets Firebase s'ils existent)
+        env:
+          FB_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          FB_URL: ${{ secrets.FIREBASE_DB_URL }}
         run: |
-          sed -i "s|VOTRE_API_KEY_FIREBASE|${{ secrets.FIREBASE_API_KEY }}|" www/index.html
-          sed -i "s|https://VOTRE-PROJET-default-rtdb.firebaseio.com|${{ secrets.FIREBASE_DB_URL }}|" www/index.html
+          # Les valeurs Firebase sont deja ecrites dans www/index.html ; un secret, s'il existe, les remplace.
+          if [ -n "$FB_KEY" ]; then sed -i "s|apiKey: \"[^\"]*\"|apiKey: \"$FB_KEY\"|" www/index.html; fi
+          if [ -n "$FB_URL" ]; then sed -i "s|dbUrl:  \"[^\"]*\"|dbUrl:  \"$FB_URL\"|" www/index.html; fi
+          if grep -q "VOTRE-PROJET" www/index.html; then
+            echo "::error::L'URL de la base Firebase n'est pas renseignee : modifiez dbUrl dans app/www/index.html ou creez le secret FIREBASE_DB_URL."
+            exit 1
+          fi
           sed -i "s|__GITHUB_REPO__|${{ github.repository }}|" www/index.html
           sed -i "s|__APP_VERSION__|${{ github.run_number }}|" www/index.html
 
@@ -63,33 +71,33 @@ jobs:
       - name: Signer avec la cle fixe (indispensable pour les mises a jour)
         env:
           KS_B64: ${{ secrets.KEYSTORE_BASE64 }}
-          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD || 'MV5NOEXvC5AQacleG0Rk' }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASS: ${{ secrets.KEY_PASSWORD }}
         run: |
-          echo "Depot analyse par le workflow : ${{ github.repository }}"
-          manque=0
-          for pair in "KEYSTORE_BASE64:KS_B64" "KEYSTORE_PASSWORD:KS_PASS" "KEY_ALIAS:KEY_ALIAS" "KEY_PASSWORD:KEY_PASS"; do
-            nom="${pair%%:*}"; var="${pair##*:}"
-            if [ -z "${!var}" ]; then
-              echo "::error::Secret ABSENT ou vide : $nom"
-              manque=1
-            else
-              echo "Secret present : $nom ($(printf %s "${!var}" | wc -c) caracteres) -> OK"
-            fi
-          done
-          if [ "$manque" = 1 ]; then
-            echo "::error::Les secrets doivent etre crees dans CE depot (${{ github.repository }}) : Settings > Secrets and variables > Actions > onglet 'Secrets' > 'Repository secrets' (pas 'Variables', pas 'Dependabot', pas 'Codespaces')."
+          echo "Depot : ${{ github.repository }}"
+          # Cle : secret KEYSTORE_BASE64 si present, sinon le fichier signature/secretary-ia.jks.b64 du depot
+          if [ -z "$KS_B64" ] && [ -f "$GITHUB_WORKSPACE/signature/secretary-ia.jks.b64" ]; then
+            KS_B64="$(cat "$GITHUB_WORKSPACE/signature/secretary-ia.jks.b64")"
+            echo "Cle lue depuis signature/secretary-ia.jks.b64"
+          fi
+          KEY_ALIAS="${KEY_ALIAS:-secretaryia}"
+          KEY_PASS="${KEY_PASS:-$KS_PASS}"
+          if [ -z "$KS_B64" ]; then
+            echo "::error::Cle de signature introuvable : ajoutez signature/secretary-ia.jks.b64 au depot (ou le secret KEYSTORE_BASE64)."
             exit 1
           fi
-          # Retire les retours a la ligne/espaces colles par erreur dans les secrets
+          if [ -z "$KS_PASS" ]; then
+            echo "::error::Secret KEYSTORE_PASSWORD absent ou vide. Creez-le dans Settings > Secrets and variables > Actions > onglet Secrets > Repository secrets."
+            exit 1
+          fi
           export KS_PASS="$(printf %s "$KS_PASS" | tr -d '\r\n')"
           export KEY_PASS="$(printf %s "$KEY_PASS" | tr -d '\r\n')"
           export KEY_ALIAS="$(printf %s "$KEY_ALIAS" | tr -d '\r\n ')"
           printf %s "$KS_B64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/release.jks" \
-            || { echo "::error::KEYSTORE_BASE64 n'est pas du base64 valide"; exit 1; }
+            || { echo "::error::Cle en base64 invalide"; exit 1; }
           if ! keytool -list -keystore "$RUNNER_TEMP/release.jks" -storepass:env KS_PASS -alias "$KEY_ALIAS" >/dev/null 2>"$RUNNER_TEMP/kt.err"; then
-            echo "::error::Keystore illisible : KEYSTORE_PASSWORD incorrect, KEY_ALIAS inexistant, ou KEYSTORE_BASE64 corrompu/incomplet"
+            echo "::error::Keystore illisible : KEYSTORE_PASSWORD incorrect, alias inexistant ou cle corrompue"
             cat "$RUNNER_TEMP/kt.err"
             exit 1
           fi
