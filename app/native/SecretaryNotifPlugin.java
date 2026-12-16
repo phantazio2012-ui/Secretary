@@ -76,6 +76,32 @@ public class SecretaryNotifPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void getDiag(PluginCall call) {
+        JSObject r = new JSObject();
+        try {
+            r = new JSObject(SecretaryNotifStore.etat(getContext()).toString());
+        } catch (Exception ignored) {
+        }
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void openBatterySettings(PluginCall call) {
+        Intent i = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        getContext().startActivity(i);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void openAppInfo(PluginCall call) {
+        Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getContext().getPackageName()));
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        getContext().startActivity(i);
+        call.resolve();
+    }
+
+    @PluginMethod
     public void getPending(PluginCall call) {
         JSObject r = new JSObject();
         r.put("items", SecretaryNotifStore.drain(getContext()));

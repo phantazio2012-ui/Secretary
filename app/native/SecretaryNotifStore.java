@@ -37,6 +37,32 @@ final class SecretaryNotifStore {
         p.edit().putString(KEY, out.toString()).apply();
     }
 
+    /** Diagnostic : dernière notification vue (même ignorée) et état de connexion du service. */
+    static void diag(Context c, String pkg, String motif) {
+        SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        p.edit().putInt("diag_n", p.getInt("diag_n", 0) + 1).putString("diag_pkg", pkg).putLong("diag_t", System.currentTimeMillis())
+            .putString("diag_motif", motif).apply();
+    }
+
+    static void connecte(Context c, boolean on) {
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(on ? "conn_t" : "deconn_t", System.currentTimeMillis()).putBoolean("conn", on).apply();
+    }
+
+    static JSONObject etat(Context c) {
+        SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        JSONObject o = new JSONObject();
+        try {
+            o.put("n", p.getInt("diag_n", 0));
+            o.put("pkg", p.getString("diag_pkg", ""));
+            o.put("t", p.getLong("diag_t", 0));
+            o.put("motif", p.getString("diag_motif", ""));
+            o.put("connecte", p.getBoolean("conn", false));
+            o.put("conn_t", p.getLong("conn_t", 0));
+        } catch (JSONException ignored) {
+        }
+        return o;
+    }
+
     /** Renvoie tous les messages en attente et vide la file. */
     static synchronized JSONArray drain(Context c) {
         SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);

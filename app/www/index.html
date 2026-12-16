@@ -514,7 +514,7 @@ const SYSTEME = "Tu es l'assistant personnel de Cyrille, basé à Abidjan (Côte
   "rappel_type et rappel_date (ISO 8601 locale YYYY-MM-DDTHH:MM, calculée à partir de la date actuelle fournie) ; sinon rappel_type='aucun' et rappel_date vide.";
 
 function retenir(it){
-  if(!it || !it.text || !reglages.apps.includes(it.app)) return false;
+  if(!it || !it.text || (it.app !== "Test" && !reglages.apps.includes(it.app))) return false;
   if(it.groupe && !reglages.groupes) return false;
   if(BRUIT.test(String(it.text).trim())) return false;
   const hay = `${it.title} ${it.auteur||""} ${it.text}`.toLowerCase();
@@ -754,7 +754,18 @@ async function majComptes(){
   const ligne = (ico, fond, titre, sous, action) => `<div class="row"><div class="ico" style="background:${fond}">${ico}</div>
     <div class="t"><b>${esc(titre)}</b><span>${sous}</span></div>${action||""}</div>`;
   let h = "";
-  if(!notif) h += `<div class="alerte">⚠️ Pour lire WhatsApp, Telegram et SMS, autorisez l'accès aux notifications. <button id="notifBtn2">Autoriser</button></div>`;
+  let dg = {}; try{ dg = await P("SecretaryNotif")?.getDiag() || {}; }catch(_){}
+  const il = dg.t ? Math.max(0, Math.round((Date.now()-dg.t)/60000)) : null;
+  const dureeTxt = m => m < 1 ? "à l'instant" : m < 60 ? `il y a ${m} min` : `il y a ${Math.round(m/60)} h`;
+  let etat, ok = false;
+  if(!P("SecretaryNotif")) etat = "Disponible uniquement dans l'application Android.";
+  else if(!notif) etat = "⚠️ Accès aux notifications non activé. Touchez « Autoriser » et activez Secretary IA. Si l'interrupteur est grisé : « Infos de l'app » > ⋮ > « Autoriser les paramètres restreints », puis recommencez.";
+  else if(dg.connecte === false) etat = "⚠️ Accès activé mais le service est arrêté par Android. Désactivez puis réactivez l'accès, et retirez l'économie de batterie de Secretary IA (boutons ci-dessous).";
+  else if(!dg.n) etat = "Accès activé, aucune notification reçue pour l'instant. Touchez « Tester la lecture ».";
+  else { ok = true; etat = `✅ Lecture active. Dernière notification vue ${dureeTxt(il)} : ${esc(dg.pkg)} (${esc(dg.motif)}).`; }
+  h += `<div class="alerte" style="${ok?"background:rgba(95,191,143,.12);border-color:rgba(95,191,143,.4)":""}"><b>Lecture des messageries</b><br>${etat}
+    <div class="actions" style="margin-top:8px"><button id="notifBtn2">Autoriser</button><button id="testBtn">Tester la lecture</button>
+    <button id="infoBtn">Infos de l'app</button><button id="batBtn">Batterie</button></div><div id="testRes" class="sub"></div></div>`;
   for(const k of ["google","ms"]){
     const pv = PROV[k];
     for(const c of comptesMail[k]) h += ligne(pv.ico, "#3a4350", c.email, c.expire ? "⚠️ Reconnexion nécessaire" : `${pv.canal} · ${nb(pv.canal)} message(s) analysés`,
@@ -773,12 +784,30 @@ async function majComptes(){
     <div class="actions"><button id="cSave">Enregistrer</button></div></details>`;
   $("#comptes").innerHTML = h;
 }
+async function testerLecture(){
+  const res = $("#testRes"), N = P("SecretaryNotif"), LN = P("LocalNotifications");
+  if(!N || !LN){ res.textContent = "Disponible uniquement dans l'application Android."; return; }
+  res.textContent = "Test en cours…";
+  try{
+    const avant = (await N.getDiag()).n || 0;
+    await LN.requestPermissions();
+    await LN.schedule({notifications:[{id:Math.floor(Math.random()*1e6), title:"Test Secretary IA", body:"Ceci est un message de test", schedule:{at:new Date(Date.now()+1000)}}]});
+    await new Promise(r=>setTimeout(r, 5000));
+    const apres = (await N.getDiag()).n || 0;
+    res.textContent = apres > avant ? "✅ La lecture fonctionne : la notification de test a été vue (onglet Messages)." :
+      "❌ La notification de test n'a pas été vue. Désactivez puis réactivez l'accès aux notifications, retirez l'économie de batterie, puis refaites le test.";
+    relever(); majComptes();
+  }catch(e){ res.textContent = "Test impossible : " + (e.message || e); }
+}
 $("#comptes").addEventListener("click", e=>{
   const t = e.target.closest("button"); if(!t) return;
   if(t.dataset.add) mailConnecter(t.dataset.add);
   if(t.dataset.del){ const [k, em] = t.dataset.del.split("|"); comptesMail[k] = comptesMail[k].filter(c=>c.email!==em); saveMail(k); majComptes(); }
   if(t.dataset.appSw){ const a = t.dataset.appSw; reglages.apps = reglages.apps.includes(a) ? reglages.apps.filter(x=>x!==a) : [...reglages.apps, a]; saveReg(); buildReglages(); majComptes(); }
   if(t.id === "notifBtn2") P("SecretaryNotif")?.openSettings();
+  if(t.id === "infoBtn") P("SecretaryNotif")?.openAppInfo();
+  if(t.id === "batBtn") P("SecretaryNotif")?.openBatterySettings();
+  if(t.id === "testBtn") testerLecture();
   if(t.id === "cSave"){ store.set("google_client", $("#cGoogle").value.trim()); store.set("ms_client", $("#cMs").value.trim()); mailErreur = ""; majComptes(); }
 });
 $("#aBtn").onclick = async ()=>{

@@ -51,9 +51,26 @@ public class SecretaryListenerService extends NotificationListenerService {
     private final Map<String, String> derniers = new HashMap<>();
 
     @Override
+    public void onListenerConnected() {
+        SecretaryNotifStore.connecte(this, true);
+    }
+
+    @Override
+    public void onListenerDisconnected() {
+        SecretaryNotifStore.connecte(this, false);
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 24) {
+                requestRebind(new android.content.ComponentName(this, SecretaryListenerService.class));
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
         try {
-            traiter(sbn);
+            String motif = traiter(sbn);
+            SecretaryNotifStore.diag(this, sbn.getPackageName(), motif);
         } catch (Exception ignored) {
             // Une notification inattendue ne doit jamais faire planter le service.
         }
@@ -63,18 +80,19 @@ public class SecretaryListenerService extends NotificationListenerService {
         return c == null ? "" : c.toString().trim();
     }
 
-    private void traiter(StatusBarNotification sbn) throws Exception {
+    private String traiter(StatusBarNotification sbn) throws Exception {
         String pkg = sbn.getPackageName();
         String app = APPS.get(pkg);
-        if (app == null) return;
+        if (pkg.equals(getPackageName())) app = "Test";
+        if (app == null) return "application non suivie";
 
         Notification n = sbn.getNotification();
-        if (n == null) return;
-        if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
-        if ((n.flags & Notification.FLAG_ONGOING_EVENT) != 0) return;
+        if (n == null) return "vide";
+        if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return "résumé de groupe";
+        if ((n.flags & Notification.FLAG_ONGOING_EVENT) != 0) return "notification permanente";
 
         Bundle e = n.extras;
-        if (e == null) return;
+        if (e == null) return "sans contenu";
 
         String title = s(e.getCharSequence(Notification.EXTRA_TITLE));
         String text = s(e.getCharSequence(Notification.EXTRA_TEXT));
@@ -94,12 +112,12 @@ public class SecretaryListenerService extends NotificationListenerService {
         boolean groupe = e.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false) || !convTitle.isEmpty();
         if (groupe && !convTitle.isEmpty()) title = convTitle;
 
-        if (text.isEmpty()) return;
+        if (text.isEmpty()) return "sans texte";
 
         // Évite les doublons quand une même notification est mise à jour sans nouveau message.
         String sig = pkg + "|" + title + "|" + text;
         String cle = sbn.getKey();
-        if (sig.equals(derniers.get(cle))) return;
+        if (sig.equals(derniers.get(cle))) return "doublon";
         if (derniers.size() > 200) derniers.clear();
         derniers.put(cle, sig);
 
@@ -115,5 +133,6 @@ public class SecretaryListenerService extends NotificationListenerService {
 
         SecretaryNotifStore.add(this, o);
         SecretaryNotifPlugin.emit(new JSObject(o.toString()));
+        return "captée (" + app + ")";
     }
 }
