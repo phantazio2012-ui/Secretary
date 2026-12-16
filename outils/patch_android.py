@@ -19,6 +19,8 @@ PERMISSIONS = [
     ('android.permission.READ_EXTERNAL_STORAGE', ' android:maxSdkVersion="32"'),
     ('android.permission.READ_CONTACTS', ""),
     ('android.permission.WRITE_CONTACTS', ""),   # exigée par le plugin Contacts, même en lecture seule
+    ('android.permission.READ_SMS', ""),
+    ('android.permission.MANAGE_EXTERNAL_STORAGE', ""),   # recherche dans tous les fichiers (APK hors Play Store)
     ('android.permission.POST_NOTIFICATIONS', ""),
     ('android.permission.SCHEDULE_EXACT_ALARM', ""),
 ]

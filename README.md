@@ -142,3 +142,10 @@ Lecture seule (`gmail.readonly`). En mode Test, Google invalide la connexion tou
 ## 13. Le plus simple : tout par les notifications
 
 Gmail, Outlook/Hotmail, Yahoo, WhatsApp, WhatsApp Business, Telegram et SMS sont lus via leurs notifications. Il suffit d'autoriser l'accès aux notifications une fois et de coller la clé Gemini : aucun identifiant Google/Microsoft, aucune reconnexion hebdomadaire, tous les comptes déjà configurés dans les applications Gmail/Outlook sont couverts. La connexion directe aux boîtes (sections 11 et 12) reste disponible en option avancée pour récupérer plus d'e-mails.
+
+## 14. Recherche dans les données du téléphone
+
+- **Fichiers** : recherche native dans tout le stockage (Téléchargements, Documents, WhatsApp…), par nom et dans le contenu des fichiers texte (txt, md, csv, json, html, xml, vcf…). Au premier usage, autorisez « Accès à tous les fichiers » (bouton dans la recherche).
+- **SMS du téléphone** : recherche dans la boîte SMS (autorisation de lecture des SMS demandée au premier usage).
+- **Contacts** : recherche insensible aux accents et à la casse, plusieurs mots possibles.
+- Ces fonctions utilisent du code natif : installez le nouvel APK une fois.

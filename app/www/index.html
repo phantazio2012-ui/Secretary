@@ -346,12 +346,12 @@ function prefillRappel(o){
 }
 
 /* ================= Recherche (messages, contacts, fichiers) ================= */
-const SOURCES = [["messages","Messages"],["contacts","Contacts"],["fichiers","Fichiers"]];
+const SOURCES = [["messages","Messages"],["sms","SMS du téléphone"],["contacts","Contacts"],["fichiers","Fichiers"]];
 const DIRS = [["DOCUMENTS","Documents"],["EXTERNAL","Stockage app"],["DATA","Données"],["CACHE","Cache"]];
-let srcOn = new Set(["messages","contacts","fichiers"]), dirsOn = new Set(["DOCUMENTS","EXTERNAL"]);
+let srcOn = new Set(["messages","sms","contacts","fichiers"]), dirsOn = new Set(["DOCUMENTS","EXTERNAL"]);
 function buildSearchChips(){
   $("#sources").innerHTML = SOURCES.map(([k,n])=>`<button class="chip ${srcOn.has(k)?"on":""}" data-s="${k}">${n}</button>`).join("");
-  $("#dirs").innerHTML = srcOn.has("fichiers")
+  $("#dirs").innerHTML = srcOn.has("fichiers") && !P("SecretaryNotif")
     ? DIRS.map(([k,n])=>`<button class="chip ${dirsOn.has(k)?"on":""}" data-d="${k}">📁 ${n}</button>`).join("") : "";
 }
 $("#sources").addEventListener("click", e=>{ const s=e.target.dataset.s; if(!s) return;
@@ -361,9 +361,11 @@ $("#dirs").addEventListener("click", e=>{ const d=e.target.dataset.d; if(!d) ret
 
 const section = (t, html) => `<h2>${t}</h2>${html}`;
 
+const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+const tousMots = (hay, kw) => norm(kw).split(/\s+/).filter(Boolean).every(w => norm(hay).includes(w));
+const taille = n => n > 1048576 ? (n/1048576).toFixed(1)+" Mo" : Math.max(1,Math.round(n/1024))+" Ko";
 function searchMessages(kw){
-  const hits = tous().filter(m => [m.expediteur,m.identite,m.sujet,m.resume,m.reponse_suggeree,m.categorie,m.compte,m.canal]
-    .join(" ").toLowerCase().includes(kw)).slice(0, 30);
+  const hits = tous().filter(m => tousMots([m.expediteur,m.identite,m.sujet,m.texte,m.resume,m.reponse_suggeree,m.categorie,m.compte,m.canal].join(" "), kw)).slice(0, 30);
   return section(`Messages (${hits.length})`, hits.length ? hits.map(cardHtml).join("") : '<div class="empty">Aucun message.</div>');
 }
 async function searchContacts(kw){
@@ -376,8 +378,8 @@ async function searchContacts(kw){
     const hits = contacts.filter(c => {
       const nom = c.name?.display || [c.name?.given, c.name?.family].filter(Boolean).join(" ");
       c._nom = nom;
-      return [nom, ...(c.phones||[]).map(p=>p.number), ...(c.emails||[]).map(e=>e.address)].join(" ").toLowerCase().includes(kw)
-          || digits(kw) && (c.phones||[]).some(p=>digits(p.number).includes(digits(kw)));
+      return tousMots([nom, ...(c.phones||[]).map(p=>p.number), ...(c.emails||[]).map(e=>e.address)].join(" "), kw)
+          || digits(kw).length >= 3 && (c.phones||[]).some(p=>digits(p.number).includes(digits(kw)));
     }).slice(0, 30);
     return section(`Contacts (${hits.length})`, hits.length ? hits.map(c=>{
       const tel = digits(c.phones?.[0]?.number), mail = c.emails?.[0]?.address || "";
@@ -390,7 +392,32 @@ async function searchContacts(kw){
     }).join("") : '<div class="empty">Aucun contact.</div>');
   }catch(e){ return section("Contacts", `<div class="msg err">${esc(e.message)}</div>`); }
 }
+async function searchSms(kw){
+  const N = P("SecretaryNotif");
+  if(!N) return section("SMS du téléphone", '<div class="msg err">Disponible uniquement dans l\'application Android.</div>');
+  try{
+    const {sms} = await N.searchSms({keyword:kw, max:30});
+    return section(`SMS du téléphone (${sms.length})`, sms.length ? sms.map(m=>{
+      const tel = digits(m.address);
+      return `<div class="card neutre"><div class="who">${m.type===2?"➡️ Envoyé à":"⬅️"} ${esc(m.address)}</div>
+        <div class="sub">${esc(new Date(m.date).toLocaleString("fr-FR"))}</div><div class="snip">${esc(String(m.body).slice(0,300))}</div>
+        ${tel?`<div class="actions"><a class="btn" href="tel:+${tel}">📞</a><a class="btn" href="https://wa.me/${tel}">💬</a></div>`:""}</div>`;
+    }).join("") : '<div class="empty">Aucun SMS.</div>');
+  }catch(e){ return section("SMS du téléphone", `<div class="msg err">${esc(e.message || "Permission SMS refusée")}</div>`); }
+}
+async function searchFilesNatif(kw){
+  const N = P("SecretaryNotif");
+  const {ok} = await N.filesAccess();
+  if(!ok) return section("Fichiers", `<div class="card neutre"><div class="who">Autorisation nécessaire</div>
+    <div class="sub">Pour chercher dans tout le téléphone (Téléchargements, Documents, WhatsApp, photos…), autorisez « Accès à tous les fichiers » pour Secretary IA, puis revenez et relancez la recherche.</div>
+    <div class="actions"><button data-act="files-access">Autoriser l'accès aux fichiers</button></div></div>`);
+  const {files} = await N.searchFiles({keyword:kw, max:40});
+  return section(`Fichiers (${files.length})`, files.length ? files.map(f=>`<div class="card neutre"><div class="who">${esc(f.name)}</div>
+    <div class="sub">${esc(f.path)} · ${taille(f.size)} · ${esc(new Date(f.modified).toLocaleDateString("fr-FR"))}</div>
+    ${f.snippet?`<div class="snip">…${esc(f.snippet)}…</div>`:""}</div>`).join("") : '<div class="empty">Aucun fichier.</div>');
+}
 async function searchFiles(kw){
+  if(P("SecretaryNotif")?.searchFiles){ try{ return await searchFilesNatif(kw); }catch(_){} }
   const F = P("Filesystem");
   if(!F) return section("Fichiers", '<div class="msg err">Disponible uniquement dans l\'application Android.</div>');
   const S = CONFIG.scan, results = []; let visited = 0;
@@ -429,6 +456,7 @@ async function rechercher(){
   let html = "";
   if(srcOn.has("messages")) html += searchMessages(kw);
   if(srcOn.has("contacts")) html += await searchContacts(kw);
+  if(srcOn.has("sms")) html += await searchSms(kw);
   if(srcOn.has("fichiers")) html += await searchFiles(kw);
   out.innerHTML = html;
 }
@@ -445,6 +473,8 @@ document.addEventListener("click", async e=>{
     catch(_){ const t=document.createElement("textarea"); t.value=m.reponse_suggeree;
               document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); }
     b.textContent = "✓ Copié"; setTimeout(()=>b.textContent="📋 Copier",1500);
+  }else if(act === "files-access"){
+    try{ await P("SecretaryNotif")?.openFilesAccess(); }catch(_){}
   }else if(act === "open-app"){
     const m = tous().find(x=>x.id===id); if(!m) return;
     try{ await P("SecretaryNotif")?.openApp({package:m.pkg}); }catch(_){}
