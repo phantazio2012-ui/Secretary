@@ -644,6 +644,8 @@ const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\
 
 async function mailConnecter(k){
   const pv = PROV[k], id = clientDe(k);
+  if(k === "google" && id && !/^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/i.test(id)){
+    mailErreur = "Identifiant client Google invalide : il doit ressembler à 123456789-abcdef.apps.googleusercontent.com (Google Cloud > Identifiants > ID client OAuth)."; majComptes(); return; }
   if(!id){ mailErreur = `${pv.nom} : identifiant client manquant (Configuration avancée plus bas).`; majComptes(); return; }
   const verifier = b64u(crypto.getRandomValues(new Uint8Array(32)));
   const challenge = b64u(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
