@@ -149,3 +149,8 @@ Gmail, Outlook/Hotmail, Yahoo, WhatsApp, WhatsApp Business, Telegram et SMS sont
 - **SMS du téléphone** : recherche dans la boîte SMS (autorisation de lecture des SMS demandée au premier usage).
 - **Contacts** : recherche insensible aux accents et à la casse, plusieurs mots possibles.
 - Ces fonctions utilisent du code natif : installez le nouvel APK une fois.
+
+## 15. Contacter et ajouter un compte simplement
+
+- **↩️ Répondre / 💬 Contacter** : sur chaque message, contact ou SMS, une fenêtre propose **SMS, WhatsApp, Telegram ou Appel**. L'indicatif pays est présélectionné (Côte d'Ivoire +225 par défaut, mémorisé), ou tapez directement `+221…`. Le contact est retrouvé automatiquement par son nom. Le zéro initial est géré selon le pays (conservé en Côte d'Ivoire et au Bénin).
+- **➕ Ajouter un compte** : par e-mail (Gmail, Outlook/Hotmail, Yahoo reconnus) ou par numéro (WhatsApp, Business, Telegram, SMS). Les comptes e-mail qui reçoivent des notifications sont aussi détectés automatiquement.

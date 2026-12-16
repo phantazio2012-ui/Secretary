@@ -97,6 +97,7 @@ public class SecretaryListenerService extends NotificationListenerService {
         String title = s(e.getCharSequence(Notification.EXTRA_TITLE));
         String text = s(e.getCharSequence(Notification.EXTRA_TEXT));
         String big = s(e.getCharSequence(Notification.EXTRA_BIG_TEXT));
+        String compte = s(e.getCharSequence(Notification.EXTRA_SUB_TEXT));
         if (big.length() > text.length()) text = big;
 
         String auteur = "";
@@ -127,6 +128,7 @@ public class SecretaryListenerService extends NotificationListenerService {
         o.put("app", app);
         o.put("title", title);
         o.put("auteur", auteur);
+        o.put("compte", compte.contains("@") ? compte : "");
         o.put("text", text);
         o.put("groupe", groupe);
         o.put("time", sbn.getPostTime());

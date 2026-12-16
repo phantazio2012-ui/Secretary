@@ -51,16 +51,23 @@
   .snip{font-family:ui-monospace,Menlo,monospace;font-size:12px;background:rgba(0,0,0,.25);
     padding:6px 8px;border-radius:8px;margin-top:6px;white-space:pre-wrap;word-break:break-word}
   .hidden{display:none}
-  .row{display:flex;align-items:center;gap:12px;padding:12px 2px;border-top:1px solid var(--line)}
-  .row:first-of-type{border-top:0}
-  .row .ico{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;font-size:20px;flex:none}
-  .row .t{flex:1;min-width:0} .row .t b{display:block;font-size:15px;overflow:hidden;text-overflow:ellipsis}
-  .row .t span{font-size:12.5px;color:var(--muted)}
+  .lg{display:flex;align-items:center;gap:12px;padding:12px 2px;border-top:1px solid var(--line)}
+  .lg:first-of-type{border-top:0}
+  .lg .ico{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;font-size:20px;flex:none}
+  .lg .t{flex:1;min-width:0} .lg .t b{display:block;font-size:15px;overflow:hidden;text-overflow:ellipsis}
+  .lg .t span{font-size:12.5px;color:var(--muted)}
   .sw{width:46px;height:26px;border-radius:13px;border:0;background:#4a525c;position:relative;flex:none;padding:0}
   .sw i{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:.15s}
   .sw.on{background:var(--accent)} .sw.on i{left:23px}
   .alerte{background:rgba(224,165,38,.14);border:1px solid rgba(224,165,38,.4);border-radius:12px;padding:10px;margin-bottom:8px;font-size:13px}
   .alerte button{margin-left:6px}
+  .sheet{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;z-index:50}
+  .sheetbox{background:var(--bg2);width:100%;max-height:92vh;overflow:auto;border-radius:20px 20px 0 0;padding:16px 16px 24px}
+  .sheetbox select,.sheetbox textarea{width:100%;margin:6px 0;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:16px;box-sizing:border-box}
+  .telrow{display:flex;gap:8px} .telrow select{width:42%} .telrow input{flex:1}
+  .grille{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+  .grille button{padding:14px 8px;font-size:15px}
+  .seg{display:flex;gap:8px;margin:10px 0} .seg button{flex:1}
 </style>
 </head>
 <body>
@@ -113,6 +120,7 @@
 
   <!-- RECHERCHE -->
   <section id="tab-search" class="hidden">
+    <button id="contactBtn" style="margin-bottom:8px">💬 Contacter un numéro (SMS / WhatsApp / Telegram)</button>
     <input id="kw" type="search" placeholder="Mot-clé (fichier, contact, message…)">
     <div class="chips" id="sources"></div>
     <div class="chips" id="dirs" style="margin-top:6px"></div>
@@ -163,6 +171,7 @@
   </section>
 </main>
 
+<div id="sheet" class="sheet hidden"><div class="sheetbox" id="sheetBox"></div></div>
 <script type="text/plain" id="app">
 /* ======= CONFIGURATION : valeurs de votre projet Firebase ======= */
 const CONFIG = {
@@ -251,6 +260,7 @@ function cardHtml(m){
     ${m.local && m.analyse === false ? `<div class="sub">⏳ En attente d'analyse IA</div>` : ""}
     ${m.reponse_suggeree ? `<div class="rep">${esc(m.reponse_suggeree)}</div>`:""}
     <div class="actions">
+      <button data-act="contact" data-id="${esc(m.id)}">↩️ Répondre</button>
       ${m.reponse_suggeree ? `<button data-act="copy" data-id="${esc(m.id)}">📋 Copier</button>`:""}
       <button data-act="rem-msg" data-id="${esc(m.id)}">⏰ Rappel${m.rappel_type && m.rappel_type!=="aucun" ? " suggéré":""}</button>
       ${m.pkg ? `<button data-act="open-app" data-id="${esc(m.id)}">↗ Ouvrir ${esc(m.canal)}</button>` : ""}
@@ -386,7 +396,7 @@ async function searchContacts(kw){
       return `<div class="card neutre"><div class="who">${esc(c._nom || "(sans nom)")}</div>
         <div class="sub">${esc([c.phones?.[0]?.number, mail].filter(Boolean).join(" · "))}</div>
         <div class="actions">
-          ${tel?`<a class="btn" href="tel:+${tel.replace(/^\+/,"")}">📞</a><a class="btn" href="https://wa.me/${tel}">💬</a>`:""}
+          <button data-act="contact-num" data-nom="${esc(c._nom)}" data-num="${esc(c.phones?.[0]?.number||"")}">💬 Contacter</button>
           <button data-act="rem-contact" data-nom="${esc(c._nom)}" data-num="${esc(tel)}">⏰ Rappel</button>
         </div></div>`;
     }).join("") : '<div class="empty">Aucun contact.</div>');
@@ -401,7 +411,7 @@ async function searchSms(kw){
       const tel = digits(m.address);
       return `<div class="card neutre"><div class="who">${m.type===2?"➡️ Envoyé à":"⬅️"} ${esc(m.address)}</div>
         <div class="sub">${esc(new Date(m.date).toLocaleString("fr-FR"))}</div><div class="snip">${esc(String(m.body).slice(0,300))}</div>
-        ${tel?`<div class="actions"><a class="btn" href="tel:+${tel}">📞</a><a class="btn" href="https://wa.me/${tel}">💬</a></div>`:""}</div>`;
+        ${tel?`<div class="actions"><button data-act="contact-num" data-nom="${esc(m.address)}" data-num="${esc(m.address)}">💬 Répondre</button></div>`:""}</div>`;
     }).join("") : '<div class="empty">Aucun SMS.</div>');
   }catch(e){ return section("SMS du téléphone", `<div class="msg err">${esc(e.message || "Permission SMS refusée")}</div>`); }
 }
@@ -473,6 +483,10 @@ document.addEventListener("click", async e=>{
     catch(_){ const t=document.createElement("textarea"); t.value=m.reponse_suggeree;
               document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); }
     b.textContent = "✓ Copié"; setTimeout(()=>b.textContent="📋 Copier",1500);
+  }else if(act === "contact"){
+    const m = tous().find(x=>x.id===id); if(m) ouvrirContact({nom:m.identite || m.expediteur, texte:m.reponse_suggeree || ""});
+  }else if(act === "contact-num"){
+    ouvrirContact({nom:b.dataset.nom, numero:b.dataset.num});
   }else if(act === "files-access"){
     try{ await P("SecretaryNotif")?.openFilesAccess(); }catch(_){}
   }else if(act === "open-app"){
@@ -559,7 +573,7 @@ async function relever(){
       for(const it of (r.items || [])){
         if(!retenir(it) || local.some(x=>x.id===it.id)) continue;
         local.push({ id:it.id, local:true, canal:it.app, pkg:it.pkg, expediteur:it.title, identite:it.title,
-          auteur:it.auteur||"", groupe:!!it.groupe, texte:it.text, sujet:"",
+          auteur:it.auteur||"", compte:it.compte||"", groupe:!!it.groupe, texte:it.text, sujet:"",
           horodatage:new Date(it.time).toISOString(), priorite:"MOYENNE", categorie:"Autre",
           resume:String(it.text).slice(0,140), necessite_reponse:false, reponse_suggeree:"",
           rappel_type:"aucun", rappel_date:"", analyse:false, tentatives:0 });
@@ -742,6 +756,119 @@ async function mailSync(){
 }
 try{ P("App")?.addListener("appUrlOpen", e=>{ if(String(e.url).startsWith("com.cyrille.secretaryia:")){ try{ P("Browser")?.close(); }catch(_){} mailRetour(e.url); } }); }catch(_){}
 
+
+/* ================= Contacter : SMS / WhatsApp / Telegram avec indicatif pays ================= */
+const PAYS = [["225","🇨🇮 Côte d'Ivoire",1],["221","🇸🇳 Sénégal",0],["223","🇲🇱 Mali",0],["226","🇧🇫 Burkina Faso",0],["228","🇹🇬 Togo",0],["229","🇧🇯 Bénin",1],
+  ["227","🇳🇪 Niger",0],["224","🇬🇳 Guinée",0],["237","🇨🇲 Cameroun",0],["233","🇬🇭 Ghana",0],["234","🇳🇬 Nigeria",0],["212","🇲🇦 Maroc",0],["213","🇩🇿 Algérie",0],
+  ["216","🇹🇳 Tunisie",0],["243","🇨🇩 RD Congo",0],["241","🇬🇦 Gabon",0],["33","🇫🇷 France",0],["32","🇧🇪 Belgique",0],["41","🇨🇭 Suisse",0],["44","🇬🇧 Royaume-Uni",0],
+  ["49","🇩🇪 Allemagne",0],["1","🇺🇸 États-Unis / Canada",0]];   // 3e valeur : 1 = le 0 initial fait partie du numéro (Côte d'Ivoire, Bénin)
+const paysDef = () => store.get("pays_def") || "225";
+function analyserNumero(brut){            // -> {code, national}
+  const t = String(brut||"").trim(); let d = digits(t);
+  if(/^(\+|00)/.test(t)){
+    if(t.startsWith("00")) d = d.replace(/^00/,"");
+    const p = [...PAYS].sort((a,b)=>b[0].length-a[0].length).find(x=>d.startsWith(x[0]));
+    if(p) return {code:p[0], national:d.slice(p[0].length)};
+  }
+  return {code:paysDef(), national:d};
+}
+function numeroComplet(code, national){
+  let d = digits(national); const p = PAYS.find(x=>x[0]===code);
+  if(!(p && p[2])) d = d.replace(/^0+/,"");
+  return code + d;
+}
+const optionsPays = code => PAYS.map(p=>`<option value="${p[0]}" ${p[0]===code?"selected":""}>${esc(p[1])} (+${p[0]})</option>`).join("");
+const fermerFeuille = () => { $("#sheet").classList.add("hidden"); $("#sheetBox").innerHTML = ""; };
+const ouvrirFeuille = html => { $("#sheetBox").innerHTML = html; $("#sheet").classList.remove("hidden"); };
+$("#sheet").addEventListener("click", e=>{ if(e.target.id === "sheet") fermerFeuille(); });
+function ouvrirLien(url){ try{ window.open(url, "_system"); }catch(_){ location.href = url; } }
+
+async function trouverContact(nom){
+  const C = P("Contacts"); if(!C || !nom) return null;
+  try{
+    const perm = await C.requestPermissions(); if(perm.contacts && perm.contacts !== "granted") return null;
+    const {contacts} = await C.getContacts({projection:{name:true,phones:true}});
+    const hits = contacts.filter(c => c.phones?.length && tousMots(c.name?.display || [c.name?.given, c.name?.family].filter(Boolean).join(" "), nom));
+    return hits.length === 1 ? {nom: hits[0].name?.display, numero: hits[0].phones[0].number} : null;
+  }catch(_){ return null; }
+}
+async function ouvrirContact({nom="", numero="", texte=""}){
+  let trouve = "";
+  if(!numero && nom){ const c = await trouverContact(nom); if(c){ numero = c.numero; trouve = `Contact trouvé : ${c.nom}`; } }
+  const a = analyserNumero(numero);
+  ouvrirFeuille(`<div class="who">💬 Contacter ${esc(nom)}</div>
+    ${trouve ? `<div class="sub">✅ ${esc(trouve)}</div>` : (numero ? "" : `<div class="sub">Saisissez le numéro : l'indicatif est déjà choisi.</div>`)}
+    <div class="telrow"><select id="shPays">${optionsPays(a.code)}</select><input id="shNum" type="tel" inputmode="tel" placeholder="07 11 22 33 44" value="${esc(a.national)}"></div>
+    <textarea id="shTxt" rows="3" placeholder="Message (facultatif)">${esc(texte)}</textarea>
+    <div class="grille"><button data-sh="sms">📱 SMS</button><button data-sh="wa">💬 WhatsApp</button><button data-sh="tg">✈️ Telegram</button><button data-sh="tel">📞 Appeler</button></div>
+    <div id="shErr" class="err"></div><div class="actions"><button data-sh="close" class="chip">Fermer</button></div>`);
+}
+$("#sheetBox").addEventListener("click", async e=>{
+  const b = e.target.closest("button"); if(!b) return;
+  const sh = b.dataset.sh;
+  if(sh === "close") return fermerFeuille();
+  if(["sms","wa","tg","tel"].includes(sh)){
+    const brut = $("#shNum").value, an = /^\s*(\+|00)/.test(brut) ? analyserNumero(brut) : {code:$("#shPays").value, national:brut};
+    const code = an.code, num = numeroComplet(code, an.national), txt = $("#shTxt").value;
+    if(digits(num).length < code.length + 6){ $("#shErr").textContent = "Numéro trop court."; return; }
+    store.set("pays_def", code);
+    const t = encodeURIComponent(txt);
+    if(sh === "sms") ouvrirLien(`sms:+${num}${txt?`?body=${t}`:""}`);
+    else if(sh === "wa") ouvrirLien(`https://wa.me/${num}${txt?`?text=${t}`:""}`);
+    else if(sh === "tg"){
+      if(txt){ try{ await navigator.clipboard.writeText(txt); $("#shErr").textContent = "Message copié : collez-le dans Telegram."; }catch(_){} }
+      ouvrirLien(`https://t.me/+${num}`);
+    }else ouvrirLien(`tel:+${num}`);
+  }
+  if(sh === "ajout-type"){ ouvrirAjoutCompte(b.dataset.type); }
+  if(sh === "ajout-valider"){ validerAjoutCompte(); }
+});
+$("#contactBtn").onclick = () => ouvrirContact({});
+
+/* ================= Ajouter un compte : e-mail ou numéro ================= */
+let comptesDecl = []; try{ comptesDecl = JSON.parse(store.get("comptes_decl")||"[]"); }catch(_){}
+const saveDecl = () => store.set("comptes_decl", JSON.stringify(comptesDecl));
+function fournisseur(adr){
+  const d = String(adr).split("@")[1]?.toLowerCase() || "";
+  if(/^(gmail|googlemail)\./.test(d)) return {app:"Gmail", nom:"Gmail"};
+  if(/^(outlook|hotmail|live|msn)\./.test(d)) return {app:"Outlook", nom:"Outlook / Hotmail"};
+  if(/^yahoo\./.test(d)) return {app:"Yahoo Mail", nom:"Yahoo Mail"};
+  return {app:"E-mail", nom:"Autre e-mail"};
+}
+function ouvrirAjoutCompte(type="mail"){
+  const a = {code:paysDef(), national:""};
+  ouvrirFeuille(`<div class="who">➕ Ajouter un compte</div>
+    <div class="seg"><button data-sh="ajout-type" data-type="mail" class="chip ${type==="mail"?"on":""}">✉️ E-mail</button><button data-sh="ajout-type" data-type="tel" class="chip ${type==="tel"?"on":""}">📱 Numéro</button></div>
+    ${type==="mail" ? `<input id="adMail" type="email" inputmode="email" placeholder="votre.adresse@gmail.com" autocomplete="off">
+        <div class="sub">Gmail, Outlook/Hotmail et Yahoo sont reconnus automatiquement. Le compte doit être ajouté dans l'application mail du téléphone : ses nouveaux e-mails sont alors lus.</div>`
+      : `<div class="telrow"><select id="adPays">${optionsPays(a.code)}</select><input id="adNum" type="tel" inputmode="tel" placeholder="07 11 22 33 44"></div>
+        <div class="chips" style="margin-top:8px"><button class="chip on" data-res="WhatsApp">💬 WhatsApp</button><button class="chip" data-res="WhatsApp Business">💼 Business</button><button class="chip" data-res="Telegram">✈️ Telegram</button><button class="chip" data-res="SMS">📱 SMS</button></div>
+        <div class="sub">Indiquez le numéro de ce compte et son application. Il est utilisé pour reconnaître vos comptes ; les messages arrivent par les notifications.</div>`}
+    <div id="adErr" class="err"></div>
+    <div class="actions"><button data-sh="ajout-valider" data-type="${type}">Ajouter</button><button data-sh="close" class="chip">Annuler</button></div>`);
+  $("#sheetBox").dataset.type = type;
+  $("#sheetBox").querySelectorAll("[data-res]").forEach(c=>c.onclick = ()=>{ $("#sheetBox").querySelectorAll("[data-res]").forEach(x=>x.classList.remove("on")); c.classList.add("on"); });
+}
+function validerAjoutCompte(){
+  const type = $("#sheetBox").dataset.type, err = $("#adErr");
+  if(type === "mail"){
+    const v = $("#adMail").value.trim().toLowerCase();
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)){ err.textContent = "Adresse e-mail invalide."; return; }
+    const f = fournisseur(v);
+    comptesDecl = comptesDecl.filter(c=>c.val!==v).concat({type:"mail", val:v, app:f.app, nom:f.nom});
+    if(!reglages.apps.includes(f.app)){ reglages.apps.push(f.app); saveReg(); }
+  }else{
+    const brut = $("#adNum").value, an = /^\s*(\+|00)/.test(brut) ? analyserNumero(brut) : {code:$("#adPays").value, national:brut};
+    const code = an.code, num = numeroComplet(code, an.national);
+    if(digits(num).length < code.length + 6){ err.textContent = "Numéro trop court."; return; }
+    const app = $("#sheetBox").querySelector("[data-res].on")?.dataset.res || "WhatsApp";
+    store.set("pays_def", code);
+    comptesDecl = comptesDecl.filter(c=>c.val!=="+"+num || c.app!==app).concat({type:"tel", val:"+"+num, app, nom:app});
+    if(!reglages.apps.includes(app)){ reglages.apps.push(app); saveReg(); }
+  }
+  saveDecl(); fermerFeuille(); majComptes();
+}
+
 /* ================= Écran Comptes ================= */
 const SWITCH = (on, attr) => `<button class="sw ${on?"on":""}" ${attr} aria-label="${on?"Activé":"Désactivé"}"><i></i></button>`;
 const RESEAUX = [["Gmail","✉️","#d9534f",/gmail/i,["Gmail"]],["Outlook / Hotmail","📧","#0f6cbd",/outlook/i,["Outlook"]],["WhatsApp","💬","#25d366",/whatsapp$/i,["WhatsApp"]],["WhatsApp Business","💼","#128c7e",/business/i,["WhatsApp Business"]],
@@ -753,7 +880,7 @@ async function majComptes(){
   $("#aOut").classList.toggle("hidden", !connecte);
   let notif = false; try{ notif = !!(await P("SecretaryNotif")?.isEnabled())?.enabled; }catch(_){}
   const nb = nom => tous().filter(m=>(m.canal||"").toLowerCase() === nom.toLowerCase()).length;
-  const ligne = (ico, fond, titre, sous, action) => `<div class="row"><div class="ico" style="background:${fond}">${ico}</div>
+  const ligne = (ico, fond, titre, sous, action) => `<div class="lg"><div class="ico" style="background:${fond}">${ico}</div>
     <div class="t"><b>${esc(titre)}</b><span>${sous}</span></div>${action||""}</div>`;
   let h = "";
   let dg = {}; try{ dg = await P("SecretaryNotif")?.getDiag() || {}; }catch(_){}
@@ -773,6 +900,12 @@ async function majComptes(){
     for(const c of comptesMail[k]) h += ligne(pv.ico, "#3a4350", c.email, c.expire ? "⚠️ Reconnexion nécessaire" : `${pv.canal} · ${nb(pv.canal)} message(s) analysés`,
       c.expire ? `<button class="chip" data-add="${k}">Reconnecter</button>` : `<button class="chip" data-del="${k}|${esc(c.email)}">Retirer</button>`);
   }
+  h += `<div class="who" style="margin-top:6px">Mes comptes</div>`;
+  const detectes = [...new Map(tous().filter(m=>m.compte && !comptesDecl.some(c=>c.val===m.compte)).map(m=>[m.compte, m.canal])).entries()];
+  for(const c of comptesDecl) h += ligne(c.type==="mail"?"✉️":"📱", "#3a4350", c.val, `${esc(c.nom)} · lu via les notifications`, `<button class="chip" data-decl-del="${esc(c.val)}|${esc(c.app)}">Retirer</button>`);
+  for(const [adr, canalM] of detectes) h += ligne("✉️", "#3a4350", adr, `${esc(canalM)} · détecté automatiquement · ${tous().filter(m=>m.compte===adr).length} message(s)`);
+  h += `<div class="actions"><button data-add-compte="1">➕ Ajouter un compte (e-mail ou numéro)</button></div>`;
+  h += `<div class="who" style="margin-top:14px">Messageries suivies</div>`;
   for(const [nom, ico, fond, re, apps] of RESEAUX){
     const actif = apps.some(a=>reglages.apps.includes(a));
     h += ligne(ico, fond, nom, actif ? (notif ? `Connecté · ${nb(apps[0])} message(s)` : "Activé, en attente de l'accès aux notifications") : "Désactivé", SWITCH(actif, `data-app-sw="${esc(apps[0])}"`));
@@ -803,6 +936,8 @@ async function testerLecture(){
 }
 $("#comptes").addEventListener("click", e=>{
   const t = e.target.closest("button"); if(!t) return;
+  if(t.dataset.addCompte) ouvrirAjoutCompte("mail");
+  if(t.dataset.declDel){ const [v, a] = t.dataset.declDel.split("|"); comptesDecl = comptesDecl.filter(c=>!(c.val===v && c.app===a)); saveDecl(); majComptes(); }
   if(t.dataset.add) mailConnecter(t.dataset.add);
   if(t.dataset.del){ const [k, em] = t.dataset.del.split("|"); comptesMail[k] = comptesMail[k].filter(c=>c.email!==em); saveMail(k); majComptes(); }
   if(t.dataset.appSw){ const a = t.dataset.appSw; reglages.apps = reglages.apps.includes(a) ? reglages.apps.filter(x=>x!==a) : [...reglages.apps, a]; saveReg(); buildReglages(); majComptes(); }
